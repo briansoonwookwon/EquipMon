@@ -1,0 +1,14 @@
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+  kids=[
+    StringFileInfo([
+      StringTable('040904B0', [
+        StringStruct('CompanyName',    'LGESMI Lansing'),
+        StringStruct('ProductName',    'EquipMon'),
+        StringStruct('FileVersion',    '1.0.0'),
+        StringStruct('LegalCopyright', '(C) 2026 LGESMI. All rights reserved.'),
+      ])
+    ]),
+    VarFileInfo([VarStruct('Translation', [0x0409, 1200])])
+  ]
+)

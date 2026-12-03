@@ -1,0 +1,8 @@
+# Generated
+__pycache__/
+build/
+dist/
+.venv/
+
+# Database credentials - never commit
+.env

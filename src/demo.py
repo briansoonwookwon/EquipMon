@@ -1,0 +1,168 @@
+"""Simulated machines, to try the app without the database:
+
+    uv run main.py --demo        (or: EquipMon.exe --demo)
+
+The window opens with an hour of made-up events, then keeps simulating live.
+"""
+import random
+import time
+from datetime import datetime
+
+from src import config, data
+
+DEFAULT_CODES = {1: ("Run", "blue"), 2: ("Wait", "orange"), 4: ("Trouble", "red"), 8: ("User Stop", "orange")}
+# EquipIDs: D1ALAM001-002 (LAM #H-1, #H-2), then lines 1-3 with five machines each.
+EQUIPS = [f"D1A{config.EQUIP_TYPE}{n:03d}" for n in (1, 2, *(10 * line + i for line in (1, 2, 3) for i in range(1, 6)))]
+CHANGES = {  # (status now, status next): chance per machine per second
+    ("run", "wait"): 1 / 7200,
+    ("run", "trouble"): 1 / 40000,
+    ("wait", "run"): 1 / 300,
+    ("trouble", "run"): 1 / 400,
+    ("stop", "run"): 1 / 600,
+}
+SECONDS_PER_CUT = 10      # per counter, while running
+NEW_PART = 1500 * 60      # minutes left on a new part
+REPLACE_AT = 0            # parts are replaced when their time runs out
+
+
+class Plant:
+    """Machines with a status, cutter counters, and parts whose time left runs down while running."""
+
+    def __init__(self, start, seed=7):
+        self.rng = random.Random(seed)
+        self.start = self.t = start
+        codes = data.status_codes()  # the first one listed is taken as "running"
+        oranges = [c for c, _, colour in codes if colour == "orange"]
+        reds = [c for c, _, colour in codes if colour == "red"]
+        self.code = {"run": codes[0][0]}
+        if oranges:
+            self.code["wait"] = oranges[0]
+            self.code["stop"] = oranges[-1]
+        if reds:
+            self.code["trouble"] = reds[0]
+        self.kind = {code: kind for kind, code in reversed(list(self.code.items()))}
+        self.equips = EQUIPS
+        self.state, self.sticky, self.script = {}, set(), []
+        for equip in self.equips:
+            s = {config.STATUS_ADDRESS: self.code["run"]}
+            base = config.CUTTER_ALARM_COUNT - self.rng.choice((self.rng.randint(1_000, 90_000),) * 5 + (-6_000,))
+            for a in config.COUNT_ADDRESSES:
+                s[a] = base - self.rng.randint(0, 20_000)
+            for a in config.PART_ADDRESSES:
+                s[a] = self.rng.uniform(320, 1450) * 60
+            # One upper and one center electrode in use (H-1/H-2 have no upper ones); one upper and
+            # one lower SRS.
+            electrode, srs = config.IN_USE_ADDRESSES
+            upper = "00" if equip in config.NOT_USED else self.rng.choice(("10", "01"))
+            s[electrode] = upper + self.rng.choice(("10", "01"))
+            s[srs] = self.rng.choice(("10", "01")) + self.rng.choice(("10", "01"))
+            self.state[equip] = s
+        self._stage()
+
+    def _stage(self):
+        """Fixed situations, so the demo shows every kind of status and event."""
+        groups = [[a for a, _ in parts] for _, parts in config.PART_GROUPS]
+        soon, now = config.REPLACE_SOON_MINUTES, config.REPLACE_NOW_MINUTES
+
+        def left(n, group, index, minutes):
+            if n <= len(self.equips) and group < len(groups) and index < len(groups[group]):
+                self.state[self.equips[n - 1]][groups[group][index]] = minutes
+
+        def status(n, kind, sticky=None):
+            def apply():
+                if n <= len(self.equips) and kind in self.code:
+                    self.state[self.equips[n - 1]][config.STATUS_ADDRESS] = self.code[kind]
+                    if sticky is not None:
+                        (self.sticky.add if sticky else self.sticky.discard)(self.equips[n - 1])
+            return apply
+
+        def reset_counts(n, addresses=config.COUNT_ADDRESSES):
+            def apply():
+                if n <= len(self.equips):
+                    for a in addresses:
+                        self.state[self.equips[n - 1]][a] = self.rng.randint(0, 20)
+            return apply
+
+        # Parts wear one minute per minute of running. Machine 7 (LAM #1-5) runs for 40 minutes:
+        # one electrode ends in "replace now", one in "replace soon".
+        for i, minutes in enumerate((209 * 60, now + 36, 254 * 60, soon + 32)):
+            left(7, 0, i, minutes)
+        electrode, srs = config.IN_USE_ADDRESSES
+        self.state[self.equips[6]][electrode] = "0101"  # Upper 2 and Center 2 wear
+        self.state[self.equips[6]][srs] = "1001"        # SRS Upper 1 (replaced at minute 30) and Lower 2
+        left(10, 0, 3, soon + 40)         # machine 10: an electrode runs down through "soon" into "now"
+        self.state[self.equips[9]][electrode] = "1001"
+        left(12, 1, 2, soon + 50)         # machine 12: an SRS part reaches "soon" near the end
+        self.state[self.equips[11]][srs] = "0110"
+        left(5, 2, 0, 12)                 # machine 5: a PET part runs out at minute 12 and is replaced
+        left(7, 1, 0, 30)                 # machine 7: an SRS part is replaced at minute 30
+        status(3, "wait")()
+        self.script = sorted([
+            (self.start + 10 * 60, status(16, "stop", sticky=True)),
+            (self.start + 20 * 60, status(16, "run", sticky=False)),
+            (self.start + 25 * 60, reset_counts(14)),
+            (self.start + 15 * 60, reset_counts(7, config.COUNT_ADDRESSES[-1:])),  # machine 7: new Final cutter
+            (self.start + 40 * 60, status(7, "trouble", sticky=True)),
+            (self.start + 50 * 60, status(9, "wait", sticky=True)),
+            (self.start + 55 * 60, status(17, "stop", sticky=True)),
+        ], key=lambda item: item[0])
+
+    def step(self, dt):
+        self.t += dt
+        while self.script and self.script[0][0] <= self.t:
+            self.script.pop(0)[1]()
+        for equip, s in self.state.items():
+            kind = self.kind.get(s[config.STATUS_ADDRESS])
+            if equip not in self.sticky:
+                for (now, nxt), rate in CHANGES.items():
+                    if kind == now and nxt in self.code and self.rng.random() < rate * dt:
+                        s[config.STATUS_ADDRESS] = self.code[nxt]
+                        break
+            if kind != "run":
+                continue
+            for a in config.COUNT_ADDRESSES:
+                if self.rng.random() < dt / SECONDS_PER_CUT:
+                    s[a] += 1
+            flags = data.in_use_of(s)
+            for a in config.PART_ADDRESSES:
+                if not flags.get(a, True):
+                    continue  # parts not in use don't wear
+                s[a] -= dt / 60 * self.rng.uniform(0.9, 1.1)  # one minute per minute of running
+                if s[a] <= REPLACE_AT:
+                    s[a] = NEW_PART
+
+    def rows(self):
+        stamp = datetime.fromtimestamp(self.t)
+        names = data.LABELS | {config.STATUS_ADDRESS: "Equipment status"} | dict(
+            zip(config.IN_USE_ADDRESSES, ("Electrode usage", "SRS usage")))
+        rows = []
+        for equip, s in self.state.items():
+            for address, value in s.items():
+                if address in config.IN_USE_ADDRESSES:
+                    pass  # binary digits, as text: "0110"
+                elif address == config.STATUS_ADDRESS:
+                    value = int(value) if value.isdigit() else value
+                else:
+                    value = round(value)
+                rows.append((equip, address, names.get(address, address), value, stamp))
+        columns = (config.EQUIP_COLUMN, config.ADDRESS_COLUMN, config.NAME_COLUMN, config.VALUE_COLUMN,
+                   config.TIME_COLUMN)
+        return columns, rows
+
+    def request(self, query):
+        """Stands in for db.request_equipment_data (runs on the fetch thread)."""
+        self.step(max(0.0, time.time() - self.t))
+        return self.rows()
+
+
+def install(window, minutes=60):
+    """Pre-fill `minutes` of events, then answer the window's queries with simulated data."""
+    if not config.STATUS_CODES:
+        config.STATUS_CODES.update(DEFAULT_CODES)
+    now = time.time()
+    plant = Plant(start=now - minutes * 60)
+    while plant.t < now - config.REFRESH_SECONDS:
+        plant.step(config.REFRESH_SECONDS)
+        window.record(plant.t, data.pivot(*plant.rows()))
+    data.request_equipment_data = plant.request
+    return plant
