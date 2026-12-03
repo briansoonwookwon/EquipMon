@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src import config, theme
+from src import config, settings, theme
 from src.data import Fetcher, cutter_due, format_minutes, format_number, summarize
 from src.events import EventLog, EventsPage
 from src.overview_page import OverviewPage
@@ -64,23 +64,37 @@ def _logo_pixmap(image, height):
     return pixmap
 
 
-def _fullscreen_icon():
+def _icon(draw):
+    """A 16x16 line icon; draw(painter) draws it."""
     pixmap = QPixmap(32, 32)
     pixmap.setDevicePixelRatio(2)
     pixmap.fill(Qt.GlobalColor.transparent)
     p = QPainter(pixmap)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(QPen(QColor(theme.INK_2), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    for (x, y), (dx, dy) in (((2, 2), (1, 1)), ((14, 2), (-1, 1)), ((14, 14), (-1, -1)), ((2, 14), (1, -1))):
-        p.drawPolyline([QPointF(x, y + 4 * dy), QPointF(x, y), QPointF(x + 4 * dx, y)])
+    draw(p)
     p.end()
     return QIcon(pixmap)
+
+
+def _draw_fullscreen(p):
+    for (x, y), (dx, dy) in (((2, 2), (1, 1)), ((14, 2), (-1, 1)), ((14, 14), (-1, -1)), ((2, 14), (1, -1))):
+        p.drawPolyline([QPointF(x, y + 4 * dy), QPointF(x, y), QPointF(x + 4 * dx, y)])
+
+
+def _draw_settings(p):
+    """Three sliders."""
+    for y, knob in ((3, 10.5), (8, 5), (13, 10.5)):
+        p.drawLine(QPointF(1.5, y), QPointF(knob - 2, y))
+        p.drawLine(QPointF(knob + 2, y), QPointF(14.5, y))
+        p.drawEllipse(QPointF(knob, y), 1.7, 1.7)
 
 
 class MainWindow(QMainWindow):
     def __init__(self, demo=False):
         super().__init__()
         self.demo = demo
+        self.snapshot = None  # the last one received
         self.setWindowTitle("EquipMon" + (" - demo data" if demo else ""))
         area = QApplication.primaryScreen().availableGeometry()  # fit small screens (e.g. 1366x768)
         self.resize(min(1600, area.width() - 40), min(960, area.height() - 40))
@@ -91,7 +105,7 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Header: logo, title, pages, what needs changing, last update, connection, full screen.
+        # Header: logo, title, pages, what needs changing, last update, connection, settings, full screen.
         header = QFrame(objectName="header")
         row = QHBoxLayout(header)
         row.setContentsMargins(16, 8, 16, 8)
@@ -125,11 +139,13 @@ class MainWindow(QMainWindow):
         self.badge = QLabel(objectName="badge")
         row.addWidget(self.badge)
         row.addSpacing(6)
-        fullscreen = QPushButton(objectName="iconButton", icon=_fullscreen_icon(), iconSize=QSize(16, 16))
-        fullscreen.setToolTip("Full screen (F11)")
-        fullscreen.setCursor(Qt.CursorShape.PointingHandCursor)
-        fullscreen.clicked.connect(self.toggle_fullscreen)
-        row.addWidget(fullscreen)
+        for draw, tip, action in ((_draw_settings, "Settings", self.open_settings),
+                                  (_draw_fullscreen, "Full screen (F11)", self.toggle_fullscreen)):
+            button = QPushButton(objectName="iconButton", icon=_icon(draw), iconSize=QSize(16, 16))
+            button.setToolTip(tip)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(action)
+            row.addWidget(button)
         root.addWidget(header)
         QShortcut(QKeySequence(Qt.Key.Key_F11), self, self.toggle_fullscreen)
 
@@ -184,6 +200,18 @@ class MainWindow(QMainWindow):
                           f'<span style="color:{theme.INK}; font-size:17px; font-weight:700">{count}</span>')
             label.setToolTip(tip.strip())
 
+    @Slot()
+    def open_settings(self):
+        if settings.SettingsDialog(self).exec():
+            self.apply_settings()
+
+    def apply_settings(self):
+        """Use changed settings right away, on the values already on screen too."""
+        self.overview.detail.show_limits()
+        self._show_machines(summarize(self.snapshot) if self.snapshot else [])
+        self.start()
+
+    @Slot()
     def toggle_fullscreen(self):
         if self.isFullScreen():
             self.showMaximized()
@@ -210,11 +238,15 @@ class MainWindow(QMainWindow):
         self._set_badge("DEMO" if self.demo else "LIVE")
         self.error_banner.hide()
         now = datetime.now()
+        self.snapshot = snapshot
         machines = summarize(snapshot)
         self.record(now.timestamp(), snapshot, machines)
+        self._show_machines(machines)
+        self.last_update.setText(f"Last update: {now:%Y-%m-%d %H:%M:%S}")
+
+    def _show_machines(self, machines):
         self._show_counts(machines)
         self.overview.show_machines(machines)
-        self.last_update.setText(f"Last update: {now:%Y-%m-%d %H:%M:%S}")
 
     @Slot(str)
     def _show_error(self, message):
@@ -231,6 +263,7 @@ def run(demo=False):
     app = QApplication(sys.argv)
     app.setApplicationName("EquipMon")
     theme.apply(app)
+    settings.load()
     window = MainWindow(demo)
     if demo:
         from src import demo as demo_data

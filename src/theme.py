@@ -41,6 +41,14 @@ QToolTip {{ background: #ffffff; color: {INK}; border: 1px solid {BORDER_HOVER};
     background: #fdecec; color: #a4221c; border: 1px solid #f1b8b4; border-radius: 6px; padding: 10px 14px;
 }}
 
+#settingsDialog {{ background: {BG}; }}
+#dialogButton, #primaryButton {{ font-size: 13px; border-radius: 6px; padding: 7px 16px; }}
+#dialogButton {{ background: {BG}; color: {INK}; border: 1px solid {BORDER}; }}
+#dialogButton:hover {{ background: {RAISED}; border-color: {BORDER_HOVER}; }}
+#primaryButton {{ background: {ACCENT_FILL}; color: #ffffff; font-weight: 600; border: 1px solid {ACCENT_FILL}; }}
+#primaryButton:hover {{ background: {ACCENT}; }}
+#dialogButton:focus, #primaryButton:focus {{ border-color: {INK}; }}
+
 #card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px; }}
 #tile {{ background: {RAISED}; border: 1px solid {BORDER}; border-radius: 6px; }}
 #panelTitle {{ font-size: 15px; font-weight: 600; color: {INK}; }}

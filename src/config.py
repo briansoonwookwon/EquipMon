@@ -1,7 +1,11 @@
-"""Settings you may need to change. Edit, save, and restart the app (rebuild the exe to ship it)."""
+"""Settings you may need to change. Edit, save, and restart the app (rebuild the exe to ship it).
+
+The ones marked [in app] can also be changed in the app (Settings button). Values changed there are
+saved in settings.json and used instead of the ones here; see src/settings.py.
+"""
 
 APP_TITLE = "EQUIPMON"
-REFRESH_SECONDS = 2  # how often the database is re-queried
+REFRESH_SECONDS = 2  # [in app] how often the database is re-queried
 
 # ----- What to read from tb_plc_current_status ----------------------------------------------
 
@@ -21,11 +25,12 @@ CUTTERS = (
     ("D37002", "Upper Cutter"),
     ("D37004", "Final Cutter"),
 )
-CUTTER_ALARM_COUNT = 1900000  # a cutter count at or above this is shown in red, and its card's outline turns red
+# [in app] a cutter count at or above this is shown in red, and its card's outline turns red
+CUTTER_ALARM_COUNT = 1900000
 # Predicted cutter change, shown when the mouse is over a card:
-#   hours left = (CUTTER_LIFE_COUNT - count) * CUTTER_FACTOR / CUTTER_RATE / 60
+#   hours left = (CUTTER_LIFE_COUNT - count) / CUTTER_FACTOR / CUTTER_RATE / 60
 #   predicted change = now + hours left        (a count at or over the life: "now")
-CUTTER_LIFE_COUNT = 2000000
+CUTTER_LIFE_COUNT = 2000000  # [in app]
 CUTTER_FACTOR = 0.8
 CUTTER_RATE = 230
 
@@ -51,8 +56,8 @@ IN_USE = (
 IN_USE_ADDRESSES = tuple(a for a, _ in IN_USE)
 IN_USE_PARTS = tuple(p for _, parts in IN_USE for p in parts)
 
-REPLACE_SOON_MINUTES = 30  # time left at or below this: "Replace soon" (orange)
-REPLACE_NOW_MINUTES = 10   # at or below this: "Replace now" (red)
+REPLACE_SOON_MINUTES = 30  # [in app] time left at or below this: "Replace soon" (orange)
+REPLACE_NOW_MINUTES = 10   # [in app] at or below this: "Replace now" (red)
 
 COUNT_ADDRESSES = tuple(a for a, _ in CUTTERS)
 PART_ADDRESSES = tuple(a for _, parts in PART_GROUPS for a, _ in parts)

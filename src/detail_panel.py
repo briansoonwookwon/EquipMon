@@ -87,9 +87,9 @@ class CutterTile(QWidget):
 
     def set_value(self, value):
         text, due = ("–" if value is None else format_number(value)), cutter_due(value)
+        self.setToolTip(f"Limit {format_number(config.CUTTER_ALARM_COUNT)} reached" if due else "")
         if (text, due) != (self.text, self.due):
             self.text, self.due = text, due
-            self.setToolTip(f"Limit {format_number(config.CUTTER_ALARM_COUNT)} reached" if due else "")
             self.update()
 
     def paintEvent(self, event):
@@ -144,12 +144,13 @@ class PartGroupBox(QFrame):
 
 
 def _title(text, note):
+    """A heading with a note next to it; note: text or a QLabel."""
     widget = QWidget()
     row = QHBoxLayout(widget)
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(8)
     row.addWidget(QLabel(text, objectName="panelTitle"))
-    row.addWidget(QLabel(note, objectName="subtle"))
+    row.addWidget(note if isinstance(note, QLabel) else QLabel(note, objectName="subtle"))
     row.addStretch()
     return widget
 
@@ -202,10 +203,9 @@ class DetailPanel(QFrame):
         for tile in self.cutters.values():
             cutters.addWidget(tile)
         grid.addLayout(cutters, 1, 1)
-        note = (f"{_swatch('soon')} ≤ {format_minutes(config.REPLACE_SOON_MINUTES)} replace soon&nbsp;&nbsp;&nbsp;"
-                f"{_swatch('now')} ≤ {format_minutes(config.REPLACE_NOW_MINUTES)} replace now&nbsp;&nbsp;&nbsp;"
-                f'<span style="color:{theme.ACCENT}; font-size:17px; font-weight:600">□</span> in use')
-        grid.addWidget(_title("Remaining time", note), 2, 1)
+        self.limits = QLabel(objectName="subtle")
+        self.show_limits()
+        grid.addWidget(_title("Remaining time", self.limits), 2, 1)
         groups = QHBoxLayout()
         groups.setSpacing(10)
         self.groups = []
@@ -229,6 +229,13 @@ class DetailPanel(QFrame):
         grid.addWidget(self.log, 1, 2, 3, 1)
         grid.setColumnStretch(1, 5)
         grid.setColumnStretch(2, 2)
+
+    def show_limits(self):
+        """The colour key of the remaining times (again when the settings change)."""
+        self.limits.setText(
+            f"{_swatch('soon')} ≤ {format_minutes(config.REPLACE_SOON_MINUTES)} replace soon&nbsp;&nbsp;&nbsp;"
+            f"{_swatch('now')} ≤ {format_minutes(config.REPLACE_NOW_MINUTES)} replace now&nbsp;&nbsp;&nbsp;"
+            f'<span style="color:{theme.ACCENT}; font-size:17px; font-weight:600">□</span> in use')
 
     def show_machine(self, m):
         if m is None:
