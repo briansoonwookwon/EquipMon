@@ -19,6 +19,25 @@ EQUIP_NAMES = {
     "D1ALAM002": "LAM #H-2",
 }
 
+# Where the equipment boxes go on the Overview page: (name in the Settings popup, positions).
+# Positions fill the grid left to right, six per row: the machine's name after the "#", "legend" for
+# the colour legend, or "" for an empty place. None: all machines in EquipID order.
+# A listed machine without data leaves its place empty; machines not listed go at the end.
+LAYOUTS = (
+    ("1: Equipment ID order", None),
+    ("2: Line by line", (
+        "H-1", "1-1", "1-2", "1-3", "2-1", "2-2",
+        "2-3", "3-1", "H-2", "3-2", "3-3", "4-1",
+        "4-2", "4-3", "5-1", "5-2", "5-3",
+    )),
+    ("3: Lines in columns", (
+        "H-1", "1-1", "2-1", "3-1", "4-1", "5-1",
+        "H-2", "1-2", "2-2", "3-2", "4-2", "5-2",
+        "legend", "1-3", "2-3", "3-3", "4-3", "5-3",
+    )),
+)
+LAYOUT = 1  # [in app] the layout used: 1 = the first one above
+
 # Cutter counts: (address, name).
 CUTTERS = (
     ("D37000", "Center Cutter"),

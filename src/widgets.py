@@ -75,7 +75,7 @@ def make_table(model, row_height=36):
 
 class CardGrid(QWidget):
     """Cards in a fixed grid: `columns` wide and at least `rows` tall, filled left to right, top to
-    bottom. The columns share the width equally; a slot without a card stays empty."""
+    bottom. The columns share the width equally; a slot without a card (None) stays empty."""
 
     relayouted = Signal()
 
@@ -98,8 +98,10 @@ class CardGrid(QWidget):
 
     def set_cards(self, cards):
         for card in self.cards:
-            self._grid.removeWidget(card)
+            if card is not None:
+                self._grid.removeWidget(card)
         self.cards = list(cards)
         for i, card in enumerate(self.cards):
-            self._grid.addWidget(card, i // self._cols, i % self._cols)
+            if card is not None:
+                self._grid.addWidget(card, i // self._cols, i % self._cols)
         self.relayouted.emit()

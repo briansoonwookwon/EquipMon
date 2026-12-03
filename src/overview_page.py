@@ -4,14 +4,14 @@ import html
 import math
 from datetime import datetime
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
 from src import config, theme
-from src.data import cutter_due, cutter_hours_left, format_minutes, format_number, predicted_change
+from src.data import cutter_due, cutter_hours_left, format_minutes, format_number, predicted_change, status_codes
 from src.detail_panel import WORN, DetailPanel
-from src.status import COLORS, LEVEL_COLORS, paint_pill, pill_width
+from src.status import COLORS, LEVEL_COLORS, paint_pill, paint_swatch, pill_width
 from src.widgets import LEFT, RIGHT, CardGrid, pixel_font
 
 ROW = 19
@@ -30,6 +30,20 @@ SPACING = 12
 INK, INK_2, MUTED = QColor(theme.INK), QColor(theme.INK_2), QColor(theme.MUTED)
 COLOR_RANK = {"red": 3, "orange": 2, "blue": 1, "green": 1}  # the first machine shown in detail needs attention most
 CUTTER_ALARM_COLOR = COLORS["red"]
+LEGEND = "legend"  # the legend's place in config.LAYOUTS
+
+
+def arrange(machines):
+    """What goes in each place of the card grid, by config.LAYOUT: an EquipID, LEGEND or None (empty)."""
+    equips = [m.equip for m in machines]
+    layout = config.LAYOUTS[config.LAYOUT - 1][1]
+    if layout is None or not machines:
+        return equips
+    by_name = {}
+    for m in machines:
+        by_name.setdefault(m.name.rpartition("#")[2], m.equip)  # "LAM #3-3" -> "3-3"
+    slots = [LEGEND if name == LEGEND else by_name.get(name) for name in layout]
+    return slots + [equip for equip in equips if equip not in slots]
 
 
 def _mix(a, b, t):
@@ -189,16 +203,73 @@ class EquipmentCard(QWidget):
         p.end()
 
 
+class LegendCard(QWidget):
+    """What the colours mean, as large as an equipment card."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setFixedHeight(CARD_H)
+        self.setMinimumWidth(CARD_MIN_W)
+        f = self.font()
+        self._f_title = pixel_font(f, 14, True)
+        self._f_label = pixel_font(f, 11)
+        self._f_small = pixel_font(f, 12)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _frame(p, self, QColor(theme.BORDER), 1, QColor(theme.SURFACE))
+        x, right = 14, self.width() - 14
+        fm = QFontMetricsF(self._f_small)
+
+        def heading(y, text):
+            p.setFont(self._f_label)
+            p.setPen(MUTED)
+            p.drawText(QRectF(x, y, right - x, 16), LEFT, text)
+
+        def entry(left, y, width, colour, text, value=""):
+            paint_swatch(p, QPointF(left + 5, y + ROW / 2), colour)
+            p.setFont(self._f_small)
+            p.setPen(INK)
+            p.drawText(QRectF(left, y, width, ROW), RIGHT, value)
+            room = width - 16 - (fm.horizontalAdvance(value) + 6 if value else 0)
+            p.setPen(INK_2)
+            p.drawText(QRectF(left + 16, y, room + 1, ROW), LEFT,
+                       fm.elidedText(text, Qt.TextElideMode.ElideRight, room))
+
+        p.setFont(self._f_title)
+        p.setPen(INK)
+        p.drawText(QRectF(x, 10, right - x, 20), LEFT, "Legend")
+        heading(36, "Equipment status")
+        y, half = 53, (right - x) / 2
+        codes = status_codes()
+        for i, (_, label, colour) in enumerate(codes):  # two per row
+            entry(x + i % 2 * half, y + i // 2 * ROW, half - 4, colour, label)
+        y += math.ceil(len(codes) / 2) * ROW + 10
+        heading(y, "Limits")
+        y += 17
+        for colour, text, value in (
+            (LEVEL_COLORS["soon"], "Replace soon", f"≤ {format_minutes(config.REPLACE_SOON_MINUTES)}"),
+            (LEVEL_COLORS["now"], "Replace now", f"≤ {format_minutes(config.REPLACE_NOW_MINUTES)}"),
+            ("red", "Cutter", f"≥ {format_number(config.CUTTER_ALARM_COUNT)}"),
+        ):
+            entry(x, y, right - x, colour, text, value)
+            y += ROW
+        p.end()
+
+
 class OverviewPage(QWidget):
     def __init__(self, events):
         super().__init__()
         self.cards = {}       # EquipID -> EquipmentCard
-        self.order = []       # EquipIDs in display order
+        self.slots = []       # what is in each place of the grid, see arrange()
         self.machines = {}
         self.selected = None
         self.grid = CardGrid(COLUMNS, ROWS, CARD_MIN_W, CARD_H, spacing=SPACING)
         self.grid.setObjectName("scrollContent")
         self.grid.relayouted.connect(self._fit)
+        self.legend = LegendCard(self.grid)
+        self.legend.hide()
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -217,18 +288,20 @@ class OverviewPage(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # arrow keys move the selection
 
     def show_machines(self, machines):
-        equips = [m.equip for m in machines]
-        if equips != self.order:
-            for equip in set(self.cards) - set(equips):
+        self.machines = {m.equip: m for m in machines}
+        slots = arrange(machines)
+        if slots != self.slots:
+            for equip in set(self.cards) - set(self.machines):
                 self.cards.pop(equip).deleteLater()
-            for equip in equips:
+            for equip in self.machines:
                 if equip not in self.cards:
                     card = EquipmentCard()
                     card.clicked.connect(self.select)
                     self.cards[equip] = card
-            self.order = equips
-            self.grid.set_cards([self.cards[e] for e in equips])
-        self.machines = {m.equip: m for m in machines}
+            self.slots = slots
+            self.grid.set_cards([self.legend if slot == LEGEND else self.cards.get(slot) for slot in slots])
+            self.legend.setVisible(LEGEND in slots)
+        self.legend.update()  # the limits may have changed
         for m in machines:
             self.cards[m.equip].set_machine(m)
         if self.selected not in self.machines and machines:
@@ -269,9 +342,11 @@ class OverviewPage(QWidget):
         cols = self.grid.columns()
         moves = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Up: -cols, Qt.Key.Key_Down: cols}
         key = event.key()
-        if key in moves and self.selected in self.order:
-            i = self.order.index(self.selected) + moves[key]
-            if 0 <= i < len(self.order):
-                self.select(self.order[i])
+        if key in moves and self.selected in self.slots:
+            i = self.slots.index(self.selected) + moves[key]
+            while 0 <= i < len(self.slots) and self.slots[i] not in self.machines:
+                i += moves[key]  # skip the legend and empty places
+            if 0 <= i < len(self.slots):
+                self.select(self.slots[i])
             return
         super().keyPressEvent(event)

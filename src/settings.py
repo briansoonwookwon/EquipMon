@@ -11,7 +11,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QLocale
-from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+)
 
 from src import config
 
@@ -27,7 +36,8 @@ class Setting:
     unit: str
     minimum: int
     maximum: int
-    step: int
+    step: int = 1
+    choices: tuple = ()  # names of the values 1, 2, ...: chosen from a list instead of typed
 
     def valid(self, value):
         return type(value) is int and self.minimum <= value <= self.maximum
@@ -43,6 +53,8 @@ SETTINGS = (
             "min", 0, 100_000, 5),
     Setting("REPLACE_NOW_MINUTES", "Replace now", "Parts with this much time left or less are red",
             "min", 0, 100_000, 5),
+    Setting("LAYOUT", "Equipment layout", "Where the equipment boxes are on the Overview page",
+            "", 1, len(config.LAYOUTS), choices=tuple(name for name, _ in config.LAYOUTS)),
 )
 DEFAULTS = {s.key: getattr(config, s.key) for s in SETTINGS}  # as written in config.py
 
@@ -73,6 +85,30 @@ def save(values):
         setattr(config, key, value)
 
 
+class NumberField(QSpinBox):
+    def __init__(self, s):
+        super().__init__()
+        self.setLocale(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))  # 1,900,000
+        self.setGroupSeparatorShown(True)
+        self.setRange(s.minimum, s.maximum)
+        self.setSingleStep(s.step)
+        self.setSuffix(f" {s.unit}" if s.unit else "")
+
+
+class ChoiceField(QComboBox):
+    """A list to choose from, with value() and setValue() like NumberField: 1 = the first choice."""
+
+    def __init__(self, s):
+        super().__init__()
+        self.addItems(s.choices)
+
+    def value(self):
+        return self.currentIndex() + 1
+
+    def setValue(self, value):
+        self.setCurrentIndex(value - 1)
+
+
 class SettingsDialog(QDialog):
     """Accepted once the values are saved and in config; the caller then updates the window."""
 
@@ -94,14 +130,9 @@ class SettingsDialog(QDialog):
             text.addWidget(QLabel(s.label, objectName="groupTitle"))
             text.addWidget(QLabel(s.note, objectName="subtle"))
             grid.addLayout(text, row, 0)
-            field = QSpinBox()
-            field.setLocale(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))  # 1,900,000
-            field.setGroupSeparatorShown(True)
-            field.setRange(s.minimum, s.maximum)
-            field.setSingleStep(s.step)
-            field.setSuffix(f" {s.unit}" if s.unit else "")
+            field = ChoiceField(s) if s.choices else NumberField(s)
             field.setValue(getattr(config, s.key))
-            field.setFixedWidth(150)
+            field.setFixedWidth(180)
             field.setAccessibleName(s.label)
             grid.addWidget(field, row, 1)
             self.fields[s.key] = field

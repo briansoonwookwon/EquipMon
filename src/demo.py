@@ -11,8 +11,8 @@ from datetime import datetime
 from src import config, data
 
 DEFAULT_CODES = {1: ("Run", "blue"), 2: ("Wait", "orange"), 4: ("Trouble", "red"), 8: ("User Stop", "orange")}
-# EquipIDs: D1ALAM001-002 (LAM #H-1, #H-2), then lines 1-3 with five machines each.
-EQUIPS = [f"D1A{config.EQUIP_TYPE}{n:03d}" for n in (1, 2, *(10 * line + i for line in (1, 2, 3) for i in range(1, 6)))]
+# EquipIDs: D1ALAM001-002 (LAM #H-1, #H-2), then lines 1-5 with three machines each.
+EQUIPS = [f"D1A{config.EQUIP_TYPE}{n:03d}" for n in (1, 2, *(10 * line + i for line in range(1, 6) for i in (1, 2, 3)))]
 CHANGES = {  # (status now, status next): chance per machine per second
     ("run", "wait"): 1 / 7200,
     ("run", "trouble"): 1 / 40000,
@@ -83,7 +83,7 @@ class Plant:
                         self.state[self.equips[n - 1]][a] = self.rng.randint(0, 20)
             return apply
 
-        # Parts wear one minute per minute of running. Machine 7 (LAM #1-5) runs for 40 minutes:
+        # Parts wear one minute per minute of running. Machine 7 (LAM #2-2) runs for 40 minutes:
         # one electrode ends in "replace now", one in "replace soon".
         for i, minutes in enumerate((209 * 60, now + 36, 254 * 60, soon + 32)):
             left(7, 0, i, minutes)
