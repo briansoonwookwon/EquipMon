@@ -56,6 +56,13 @@ QToolTip {{ background: #ffffff; color: {INK}; border: 1px solid {BORDER_HOVER};
 #infoLabel {{ font-size: 12px; color: {MUTED}; }}
 #infoValue {{ font-size: 13px; color: {INK}; }}
 #groupTitle {{ font-size: 14px; font-weight: 600; color: {INK}; }}
+#segment {{ background: {RAISED}; border: 1px solid {BORDER}; border-radius: 7px; }}
+#segButton {{
+    background: transparent; color: {INK_2}; font-size: 13px;
+    border: none; border-radius: 5px; padding: 5px 12px;
+}}
+#segButton:hover {{ color: {INK}; background: #e9edf2; }}
+#segButton:checked {{ background: {ACCENT_FILL}; color: #ffffff; font-weight: 600; }}
 #scrollViewport, #scrollContent {{ background: {BG}; }}
 
 QLineEdit {{

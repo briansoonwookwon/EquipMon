@@ -45,6 +45,8 @@ class Setting:
 
 SETTINGS = (
     Setting("REFRESH_SECONDS", "Refresh interval", "How often the database is read", "s", 1, 3600, 1),
+    Setting("CARD_TEXT_SIZE", "Text size", "Size of the text on the equipment boxes (100 = normal)",
+            "%", 70, 160, 10),
     Setting("CUTTER_ALARM_COUNT", "Cutter alarm count", "A cutter count at or above this is shown in red",
             "", 1, 1_000_000_000, 10_000),
     Setting("CUTTER_LIFE_COUNT", "Cutter life count", "Used for the predicted cutter change",

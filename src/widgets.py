@@ -96,6 +96,10 @@ class CardGrid(QWidget):
     def columns(self):
         return self._cols
 
+    def set_cell_height(self, height):
+        for r in range(self._grid.rowCount()):
+            self._grid.setRowMinimumHeight(r, height if self._grid.rowMinimumHeight(r) else 0)
+
     def set_cards(self, cards):
         for card in self.cards:
             if card is not None:

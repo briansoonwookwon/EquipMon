@@ -6,6 +6,7 @@ saved in settings.json and used instead of the ones here; see src/settings.py.
 
 APP_TITLE = "EQUIPMON"
 REFRESH_SECONDS = 2  # [in app] how often the database is re-queried
+CARD_TEXT_SIZE = 100  # [in app] text size on the equipment boxes, in percent (100 = normal)
 
 # ----- What to read from tb_plc_current_status ----------------------------------------------
 
@@ -36,7 +37,7 @@ LAYOUTS = (
         "legend", "1-3", "2-3", "3-3", "4-3", "5-3",
     )),
 )
-LAYOUT = 1  # [in app] the layout used: 1 = the first one above
+LAYOUT = 3  # [in app] the layout used: 1 = the first one above
 
 # Cutter counts: (address, name).
 CUTTERS = (
@@ -52,6 +53,9 @@ CUTTER_ALARM_COUNT = 1900000
 CUTTER_LIFE_COUNT = 2000000  # [in app]
 CUTTER_FACTOR = 0.8
 CUTTER_RATE = 230
+# The "Cutter changes" card on the Overview page lists the cutters predicted to need changing
+# before midnight ("Today"), or in this many hours from now (its "Next 12 h" button)
+CUTTER_LOOKAHEAD_HOURS = 12
 
 # Remaining time of each part (the database values are minutes left), by group:
 #   (group, ((address, part name), ...))
@@ -98,7 +102,7 @@ QUERY = f"""
 
 # ----- Equipment status (D35002) ------------------------------------------------------------
 
-# What each D35002 value means: value: ("label", colour). Colours: blue, green, orange, red.
+# What each D35002 value means: value: ("label", colour). Colours: blue, orange, red.
 # Values not listed here are shown as "Code <value>" in grey.
 STATUS_CODES = {
     1: ("Run", "blue"),

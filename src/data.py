@@ -166,6 +166,36 @@ def predicted_change(count, now=None):
     return None if hours is None else (now or datetime.now()) + timedelta(hours=hours)
 
 
+@dataclass
+class CutterChange:
+    machine: object  # Machine
+    name: str        # "Center Cutter"
+    count: float
+    hours: float     # hours left; 0 = at or over the life count, change now
+    when: datetime   # predicted change
+
+
+def cutter_changes_end(now, hours=None):
+    """Until when cutter changes are listed: midnight, or now + `hours` when given."""
+    if hours is None:
+        return datetime.combine(now.date() + timedelta(days=1), time.min)
+    return now + timedelta(hours=hours)
+
+
+def cutter_changes(machines, now=None, hours=None):
+    """[CutterChange] of the cutters predicted to need changing before cutter_changes_end(now, hours)
+    (those already at their life count included), soonest first."""
+    now = now or datetime.now()
+    end = cutter_changes_end(now, hours)
+    changes = []
+    for m in machines:
+        for _, name, count in m.counts:
+            hours = cutter_hours_left(count)
+            if hours is not None and now + timedelta(hours=hours) < end:
+                changes.append(CutterChange(m, name, count, hours, now + timedelta(hours=hours)))
+    return sorted(changes, key=lambda c: (c.hours, -c.count, natural_key(c.machine.equip)))
+
+
 def cutter_due(count):
     """True when a cutter count has reached config.CUTTER_ALARM_COUNT."""
     return count is not None and count >= config.CUTTER_ALARM_COUNT
