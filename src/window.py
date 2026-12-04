@@ -183,7 +183,7 @@ class MainWindow(QMainWindow):
         self.badge.setText(f'<span style="color:{color(name).name()}">■</span>&nbsp; {text}')
 
     def _show_counts(self, machines):
-        """Cutters whose count reached the limit, and parts with little time left."""
+        """Cutters whose count reached the limit, and materials with little time left."""
         cutters = [(m, name, v) for m in machines for _, name, v in m.counts if cutter_due(v)]
         parts = sorted(((m, p) for m in machines for p in m.parts if p.level in LEVEL_COLORS),
                        key=lambda mp: mp[1].minutes)
@@ -192,8 +192,8 @@ class MainWindow(QMainWindow):
             (self.cutters_due, "red", "Cutters to change", len(cutters),
              f"Cutter count at or above {format_number(config.CUTTER_ALARM_COUNT)}:\n"
              + "\n".join(f"{m.name} {name}: {format_number(v)}" for m, name, v in cutters)),
-            (self.parts_due, "orange", f"Parts ≤ {soon}", len(parts),
-             f"Parts with {soon} or less left:\n"
+            (self.parts_due, "orange", f"Materials ≤ {soon}", len(parts),
+             f"Materials with {soon} or less left:\n"
              + "\n".join(f"{m.name} {p.label}: {format_minutes(p.minutes)}" for m, p in parts)),
         ):
             label.setText(f'<span style="color:{color(colour).name()}">■</span>&nbsp; {text}&nbsp;&nbsp;'

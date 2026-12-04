@@ -1,4 +1,4 @@
-"""Events noticed while the app runs (parts and cutters changed), and the Events page that lists
+"""Events noticed while the app runs (materials and cutters changed), and the Events page that lists
 them."""
 import time
 
@@ -40,7 +40,7 @@ def compare(old, new):
         if was is None or was.minutes is None or part.minutes is None:
             continue
         if part.minutes - was.minutes >= REPLACED_JUMP:
-            events.append(("gray", "Part changed",
+            events.append(("gray", "Material changed",
                            f"{part.label}: {format_minutes(was.minutes)} → {format_minutes(part.minutes)} left"))
     counts = {a: v for a, _, v in old.counts}
     for address, name, value in new.counts:
@@ -175,7 +175,7 @@ class EventsPage(QFrame):
         top.setContentsMargins(16, 12, 16, 12)
         top.addWidget(QLabel("Event log", objectName="panelTitle"))
         top.addSpacing(12)
-        top.addWidget(QLabel("Status changes, worn parts, replacements and count resets since the app "
+        top.addWidget(QLabel("Status changes, worn materials, replacements and count resets since the app "
                              "started. Double-click an event to open its machine.", objectName="subtle"))
         top.addStretch()
         self.search = QLineEdit(placeholderText="Search", clearButtonEnabled=True)

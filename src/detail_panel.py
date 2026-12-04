@@ -249,7 +249,7 @@ class DetailPanel(QFrame):
         for chip, level in ((self.replace_now, "now"), (self.replace_soon, "soon")):
             parts = sorted((p for p in m.parts if p.level == level), key=lambda p: p.minutes)
             if parts:
-                chip.set_status(f"{len(parts)} part" + ("s" if len(parts) > 1 else ""), LEVEL_COLORS[level])
+                chip.set_status(f"{len(parts)} material" + ("s" if len(parts) > 1 else ""), LEVEL_COLORS[level])
             else:
                 chip.set_status("None")
             chip.setToolTip("\n".join(f"{p.label}: {format_minutes(p.minutes)} left" for p in parts))
