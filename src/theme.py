@@ -41,7 +41,7 @@ QToolTip {{ background: #ffffff; color: {INK}; border: 1px solid {BORDER_HOVER};
     background: #fdecec; color: #a4221c; border: 1px solid #f1b8b4; border-radius: 6px; padding: 10px 14px;
 }}
 
-#settingsDialog {{ background: {BG}; }}
+#settingsDialog, #alertDialog {{ background: {BG}; }}
 #dialogButton, #primaryButton {{ font-size: 13px; border-radius: 6px; padding: 7px 16px; }}
 #dialogButton {{ background: {BG}; color: {INK}; border: 1px solid {BORDER}; }}
 #dialogButton:hover {{ background: {RAISED}; border-color: {BORDER_HOVER}; }}

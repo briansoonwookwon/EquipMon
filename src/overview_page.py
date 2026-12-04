@@ -354,21 +354,20 @@ class OverviewPage(QWidget):
         self.scroll.viewport().setObjectName("scrollViewport")
         self.scroll.setWidget(self.grid)
         self.detail = DetailPanel(events)
-        # Left: the cards above the detail panel. Right: the cutter changes of today (see _place_today).
-        self.left = QWidget()
-        col = QVBoxLayout(self.left)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(SPACING)
-        col.addWidget(self.scroll)
-        col.addWidget(self.detail)
-        col.addStretch(1)
+        # Top: the cards, and at their right the cutter changes (see _place_today). Below: the detail
+        # panel, the full width.
         self.today = TodayCard()
         self.today.clicked.connect(self.select)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(SPACING)
-        row.addWidget(self.left, 1)
-        row.addWidget(self.today, 0, Qt.AlignmentFlag.AlignTop)
+        top = QHBoxLayout()
+        top.setSpacing(SPACING)
+        top.addWidget(self.scroll, 1)
+        top.addWidget(self.today, 0, Qt.AlignmentFlag.AlignTop)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(SPACING)
+        col.addLayout(top)
+        col.addWidget(self.detail)
+        col.addStretch(1)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # arrow keys move the selection
 
     def show_machines(self, machines):
@@ -428,15 +427,16 @@ class OverviewPage(QWidget):
         room = self.height() - detail_h - SPACING
         height = max(min(content, room), min(content, card_h))
         self.scroll.setFixedHeight(height)
-        self.today.set_height(height + SPACING + detail_h)  # ends with the detail panel
+        self.today.set_height(height)  # as tall as the cards
 
     def _place_today(self):
-        """The cutter-changes card at the right, as wide as TODAY_W when there is room; hidden when
-        six cards across and it don't fit (small screens). It never makes the window wider."""
-        room = self.width() - self.left.minimumSizeHint().width() - SPACING
+        """The cutter-changes card at the right of the cards, as wide as TODAY_W when there is room;
+        hidden when six cards across and it don't fit (small screens). It never makes the window
+        wider."""
+        room = self.width() - self.scroll.minimumWidth() - SPACING
         show = room >= TODAY_MIN_W
         self.today.setVisible(show)
-        self.left.setMaximumWidth(self.width() - SPACING - min(TODAY_W, room) if show else QWIDGETSIZE_MAX)
+        self.scroll.setMaximumWidth(self.width() - SPACING - min(TODAY_W, room) if show else QWIDGETSIZE_MAX)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

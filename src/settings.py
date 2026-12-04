@@ -51,6 +51,8 @@ SETTINGS = (
             "", 1, 1_000_000_000, 10_000),
     Setting("CUTTER_LIFE_COUNT", "Cutter life count", "Used for the predicted cutter change",
             "", 1, 1_000_000_000, 10_000),
+    Setting("CUTTER_POPUP_MINUTES", "Cutter popup",
+            "Pop up when a cutter's predicted change is this close (0 = no popups)", "min", 0, 1440, 10),
     Setting("REPLACE_SOON_MINUTES", "Replace soon", "Materials with this much time left or less are orange",
             "min", 0, 100_000, 5),
     Setting("REPLACE_NOW_MINUTES", "Replace now", "Materials with this much time left or less are red",

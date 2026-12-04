@@ -56,6 +56,9 @@ CUTTER_RATE = 230
 # The "Cutter changes" card on the Overview page lists the cutters predicted to need changing
 # before midnight ("Today"), or in this many hours from now (its "Next 12 h" button)
 CUTTER_LOOKAHEAD_HOURS = 12
+# [in app] a popup appears when a cutter's predicted change is this many minutes away or less
+# (or its life count is reached); once per cutter until it is changed. 0 = no popups
+CUTTER_POPUP_MINUTES = 60
 
 # Remaining time of each part (the database values are minutes left), by group:
 #   (group, ((address, part name), ...))

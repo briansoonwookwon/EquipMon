@@ -2,7 +2,8 @@
 
     uv run main.py --demo        (or: EquipMon.exe --demo)
 
-The window opens with an hour of made-up events, then keeps simulating live.
+The window opens with an hour of made-up events, then keeps simulating live. The cutter popup
+appears right away (LAM #3-3), and again 90 seconds later for one more cutter (LAM #5-1).
 """
 import random
 import time
@@ -28,9 +29,10 @@ REPLACE_AT = 0            # parts are replaced when their time runs out
 class Plant:
     """Machines with a status, cutter counters, and parts whose time left runs down while running."""
 
-    def __init__(self, start, seed=7):
+    def __init__(self, start, opened=None, seed=7):
         self.rng = random.Random(seed)
         self.start = self.t = start
+        self.opened = opened or start + 3600  # when the window opens (the history before it is pre-filled)
         codes = data.status_codes()  # the first one listed is taken as "running"
         oranges = [c for c, _, colour in codes if colour == "orange"]
         reds = [c for c, _, colour in codes if colour == "red"]
@@ -83,6 +85,17 @@ class Plant:
                         self.state[self.equips[n - 1]][a] = self.rng.randint(0, 20)
             return apply
 
+        def due_in(n, cutter, share):
+            """Set machine n's cutter (index in config.CUTTERS) so that its predicted change is `share`
+            of the popup time away (config.CUTTER_POPUP_MINUTES; 60 min when popups are off)."""
+            def apply():
+                if n <= len(self.equips) and cutter < len(config.COUNT_ADDRESSES):
+                    minutes = (config.CUTTER_POPUP_MINUTES or 60) * share
+                    per_minute = config.CUTTER_FACTOR * config.CUTTER_RATE  # as data.cutter_hours_left
+                    self.state[self.equips[n - 1]][config.COUNT_ADDRESSES[cutter]] = round(
+                        config.CUTTER_LIFE_COUNT - minutes * per_minute)
+            return apply
+
         # Parts wear one minute per minute of running. Machine 7 (LAM #2-2) runs for 40 minutes:
         # one electrode ends in "replace now", one in "replace soon".
         for i, minutes in enumerate((209 * 60, now + 36, 254 * 60, soon + 32)):
@@ -105,6 +118,10 @@ class Plant:
             (self.start + 40 * 60, status(7, "trouble", sticky=True)),
             (self.start + 50 * 60, status(9, "wait", sticky=True)),
             (self.start + 55 * 60, status(17, "stop", sticky=True)),
+            # The cutter popup: machine 11 (LAM #3-3) has its Center cutter due soon when the window
+            # opens; machine 15 (LAM #5-1) gets its Final cutter due soon 90 seconds later.
+            (self.opened - 30, due_in(11, 0, 2 / 3)),
+            (self.opened + 90, due_in(15, 2, 1 / 2)),
         ], key=lambda item: item[0])
 
     def step(self, dt):
@@ -160,7 +177,7 @@ def install(window, minutes=60):
     if not config.STATUS_CODES:
         config.STATUS_CODES.update(DEFAULT_CODES)
     now = time.time()
-    plant = Plant(start=now - minutes * 60)
+    plant = Plant(start=now - minutes * 60, opened=now)
     while plant.t < now - config.REFRESH_SECONDS:
         plant.step(config.REFRESH_SECONDS)
         window.record(plant.t, data.pivot(*plant.rows()))

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from src import config, settings, theme
+from src.cutter_alert import CutterAlert
 from src.data import Fetcher, cutter_due, format_minutes, format_number, summarize
 from src.events import EventLog, EventsPage
 from src.overview_page import OverviewPage
@@ -166,6 +167,8 @@ class MainWindow(QMainWindow):
         body.addWidget(self.pages, 1)
         self.nav.idToggled.connect(lambda page, on: on and self.pages.setCurrentIndex(page))
         self.events_page.machine_opened.connect(self.open_machine)
+        self.cutter_alert = CutterAlert(self)
+        self.cutter_alert.machine_opened.connect(self.open_machine)
 
         self._set_badge("CONNECTING")
         self.fetcher = Fetcher()
@@ -247,6 +250,7 @@ class MainWindow(QMainWindow):
     def _show_machines(self, machines):
         self._show_counts(machines)
         self.overview.show_machines(machines)
+        self.cutter_alert.check(machines)
 
     @Slot(str)
     def _show_error(self, message):
