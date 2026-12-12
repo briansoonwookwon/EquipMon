@@ -108,6 +108,7 @@ QUERY = f"""
 # What each D35002 value means: value: ("label", colour). Colours: blue, orange, red.
 # Values not listed here are shown as "Code <value>" in grey.
 STATUS_CODES = {
+    0: ("Power Off", "grey"),
     1: ("Run", "blue"),
     2: ("Wait", "orange"),
     4: ("Trouble", "red"),
