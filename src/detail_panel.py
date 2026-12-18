@@ -1,14 +1,13 @@
-"""Detail panel of the selected machine: status, cutter counts, time left on each part, events."""
-import re
-
-from PySide6.QtCore import QRectF, QSize, QSortFilterProxyModel, Qt
+"""Detail panel: the selected machine (status, cutter counts, time left on each part), and the
+cutter changes of all machines."""
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from src import config, theme
 from src.data import cutter_due, format_minutes, format_number, format_time
-from src.events import EQUIP_ROLE, EventList
 from src.status import COLORS, LEVEL_COLORS, StatusChip, paint_pill, pill_width
+from src.today_card import CutterChanges
 from src.widgets import LEFT, RIGHT, pixel_font
 
 INK, MUTED = QColor(theme.INK), QColor(theme.MUTED)
@@ -160,7 +159,7 @@ def _swatch(level):
 
 
 class DetailPanel(QFrame):
-    def __init__(self, events):
+    def __init__(self):
         super().__init__(objectName="card")
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.equip = None
@@ -218,17 +217,11 @@ class DetailPanel(QFrame):
         for tile in tiles:
             tile.siblings = tiles
 
-        # Right: this machine's events.
-        grid.addWidget(_title("Event log", "this machine"), 0, 2)
-        self.proxy = QSortFilterProxyModel(self)
-        self.proxy.setSourceModel(events)
-        self.proxy.setFilterRole(EQUIP_ROLE)
-        self.proxy.setFilterRegularExpression("^$")
-        self.log = EventList(self.proxy, "No events since the app started")
-        self.log.setMinimumWidth(240)
-        grid.addWidget(self.log, 1, 2, 3, 1)
+        # Right: the cutter changes of all machines (the overview page fills them in).
+        self.changes = CutterChanges()
+        grid.addWidget(self.changes, 0, 2, 4, 1)
         grid.setColumnStretch(1, 5)
-        grid.setColumnStretch(2, 2)
+        grid.setColumnStretch(2, 3)
 
     def show_limits(self):
         """The colour key of the remaining times (again when the settings change)."""
@@ -240,9 +233,7 @@ class DetailPanel(QFrame):
     def show_machine(self, m):
         if m is None:
             return
-        if m.equip != self.equip:
-            self.equip = m.equip
-            self.proxy.setFilterRegularExpression(f"^{re.escape(m.equip)}$")
+        self.equip = m.equip
         self.name.set_status(m.name, m.status[1])
         self.status.setText(m.status[0])
         self.updated.setText(format_time(m.updated) or "–")

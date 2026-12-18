@@ -1,7 +1,7 @@
-"""Overview page, right side: the cutters predicted to need changing today, or in the next hours."""
+"""Detail panel, right side: the cutters predicted to need changing today, or in the next hours."""
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -19,8 +20,7 @@ from src.data import cutter_changes, cutter_changes_end, cutter_due, display_nam
 from src.status import COLORS, paint_pill, paint_swatch, pill_width
 from src.widgets import LEFT, RIGHT, pixel_font
 
-TODAY_W = 340      # width of the card when there is room
-TODAY_MIN_W = 260  # narrower than this: the card is hidden (small screens keep six cards across)
+MIN_W = 330  # narrowest the cutter changes can be: room for a row's machine, cutter and count
 ROW_H = 56
 INK, INK_2, MUTED = QColor(theme.INK), QColor(theme.INK_2), QColor(theme.MUTED)
 RED = COLORS["red"]
@@ -145,32 +145,34 @@ class ChangeList(QWidget):
         p.end()
 
 
-class TodayCard(QFrame):
-    """"Cutter changes": every cutter whose predicted change (see data.predicted_change) is before
-    midnight ("Today") or in the next config.CUTTER_LOOKAHEAD_HOURS ("Next 12 h"); soonest first."""
+class CutterChanges(QWidget):
+    """"Cutter changes", in the detail panel: every cutter whose predicted change (see
+    data.predicted_change) is before midnight ("Today") or in the next config.CUTTER_LOOKAHEAD_HOURS
+    ("Next 12 h"), of all machines; soonest first."""
 
     clicked = Signal(str)  # EquipID of a clicked row
     TODAY, AHEAD = range(2)  # the two buttons
 
     def __init__(self):
-        super().__init__(objectName="card")
-        self._height = 0  # see set_height
+        super().__init__()
         self._machines, self._selected = [], None  # last shown, to redraw when a button is pressed
+        self.setMinimumWidth(MIN_W)
         col = QVBoxLayout(self)
-        col.setContentsMargins(1, 14, 1, 6)
-        col.setSpacing(0)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(8)
+
+        # Heading: title, date, how many, and "Today" / "Next 12 h" side by side in one box.
         head = QHBoxLayout()
-        head.setContentsMargins(16, 0, 16, 0)
+        head.setSpacing(8)
         head.addWidget(QLabel("Cutter changes", objectName="panelTitle"))
+        self.note = QLabel(objectName="subtle")
+        head.addWidget(self.note)
         head.addStretch()
         self.count = QLabel(objectName="badge")
-        head.addWidget(self.count)
-        col.addLayout(head)
-
-        # "Today" / "Next 12 h", side by side in one box.
+        head.addWidget(self.count, 0, Qt.AlignmentFlag.AlignVCenter)
         segment = QFrame(objectName="segment")
         buttons = QHBoxLayout(segment)
-        buttons.setContentsMargins(3, 3, 3, 3)
+        buttons.setContentsMargins(2, 2, 2, 2)
         buttons.setSpacing(2)
         self.range = QButtonGroup(self)
         for mode, text in ((self.TODAY, "Today"), (self.AHEAD, f"Next {config.CUTTER_LOOKAHEAD_HOURS:g} h")):
@@ -178,43 +180,22 @@ class TodayCard(QFrame):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setChecked(mode == self.TODAY)
             self.range.addButton(button, mode)
-            buttons.addWidget(button, 1)
+            buttons.addWidget(button)
         self.range.idClicked.connect(lambda _: self.show_machines(self._machines, self._selected))
-        row = QHBoxLayout()
-        row.setContentsMargins(16, 10, 16, 0)
-        row.addWidget(segment)
-        col.addLayout(row)
-        self.note = QLabel(objectName="subtle")
-        self.note.setContentsMargins(16, 8, 16, 10)
-        col.addWidget(self.note)
-        line = QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet(f"background: {theme.BORDER};")
-        col.addWidget(line)
+        head.addWidget(segment)
+        col.addLayout(head)
 
+        # The list, in a box; as tall as the detail panel lets it be (it scrolls).
         self.list = ChangeList()
         self.list.clicked.connect(self.clicked)
-        scroll = QScrollArea()
+        scroll = QScrollArea(objectName="changeBox")
         scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        scroll.setMinimumHeight(2 * ROW_H)
         scroll.viewport().setObjectName("scrollViewport")
         scroll.setWidget(self.list)
         col.addWidget(scroll, 1)
-
-    def minimumSizeHint(self):
-        # Never makes the window wider: the overview page hides the card when there is no room.
-        return QSize(0, super().minimumSizeHint().height())
-
-    def sizeHint(self):
-        return QSize(TODAY_W, self._height or super().sizeHint().height())
-
-    def set_height(self, height):
-        """The height the overview page wants (placed at the top, so it takes the size hint)."""
-        if height != self._height:
-            self._height = height
-            self.setMaximumHeight(height)
-            self.updateGeometry()
 
     def show_machines(self, machines, selected, now=None):
         self._machines, self._selected = machines, selected

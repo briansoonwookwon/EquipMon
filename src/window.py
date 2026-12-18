@@ -159,7 +159,7 @@ class MainWindow(QMainWindow):
         body.addWidget(self.error_banner)
 
         self.events = EventLog()
-        self.overview = OverviewPage(self.events)
+        self.overview = OverviewPage()
         self.events_page = EventsPage(self.events)
         self.pages = QStackedWidget()
         self.pages.addWidget(self.overview)

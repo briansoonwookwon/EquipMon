@@ -73,6 +73,7 @@ QLineEdit:focus {{ border-color: {ACCENT}; }}
 QTableView {{ background: {SURFACE}; color: {INK}; border: none; outline: 0; }}
 QListView#eventList {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; outline: 0; }}
 QListView#eventList::item:hover {{ background: {RAISED}; }}
+QScrollArea#changeBox {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; }}
 QTableView::item {{ border-bottom: 1px solid {BORDER}; padding: 0 12px; }}
 QTableView::item:selected {{ background: {SELECTED_ROW}; color: {INK}; }}
 QHeaderView {{ background: transparent; }}

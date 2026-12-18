@@ -1,18 +1,17 @@
 """Overview page: one card per machine (status; top, bottom and module cutter counts; Sepa Vulkollan
-counts), the cutter changes at their right, and below them the detail panel of the selected machine."""
+counts), and below them the detail panel: the selected machine, and the cutter changes of all."""
 import html
 import math
 from datetime import datetime
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
 from src import config, theme
 from src.data import count_due, cutter_hours_left, format_number, predicted_change, status_codes
 from src.detail_panel import WORN, DetailPanel
 from src.status import COLORS, paint_pill, paint_swatch, pill_width
-from src.today_card import TODAY_MIN_W, TODAY_W, TodayCard
 from src.widgets import LEFT, RIGHT, CardGrid, pixel_font
 
 class Metrics:
@@ -60,7 +59,6 @@ INK, INK_2, MUTED = QColor(theme.INK), QColor(theme.INK_2), QColor(theme.MUTED)
 COLOR_RANK = {"red": 3, "orange": 2, "blue": 1, "green": 1}  # the first machine shown in detail needs attention most
 CUTTER_ALARM_COLOR = COLORS["red"]
 LEGEND = "legend"  # the legend's place in config.LAYOUTS
-QWIDGETSIZE_MAX = 16777215  # Qt's "no maximum size"
 
 
 def arrange(machines):
@@ -320,7 +318,7 @@ class LegendCard(QWidget):
 
 
 class OverviewPage(QWidget):
-    def __init__(self, events):
+    def __init__(self):
         super().__init__()
         self.cards = {}       # EquipID -> EquipmentCard
         self.slots = []       # what is in each place of the grid, see arrange()
@@ -339,19 +337,13 @@ class OverviewPage(QWidget):
         self.scroll.setMinimumWidth(COLUMNS * CARD_MIN_W + (COLUMNS - 1) * SPACING + 14)
         self.scroll.viewport().setObjectName("scrollViewport")
         self.scroll.setWidget(self.grid)
-        self.detail = DetailPanel(events)
-        # Top: the cards, and at their right the cutter changes (see _place_today). Below: the detail
-        # panel, the full width.
-        self.today = TodayCard()
-        self.today.clicked.connect(self.select)
-        top = QHBoxLayout()
-        top.setSpacing(SPACING)
-        top.addWidget(self.scroll, 1)
-        top.addWidget(self.today, 0, Qt.AlignmentFlag.AlignTop)
+        self.detail = DetailPanel()
+        self.changes = self.detail.changes  # the cutter changes, in the detail panel
+        self.changes.clicked.connect(self.select)
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(SPACING)
-        col.addLayout(top)
+        col.addWidget(self.scroll)
         col.addWidget(self.detail)
         col.addStretch(1)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # arrow keys move the selection
@@ -386,7 +378,7 @@ class OverviewPage(QWidget):
             self._show_selection(scroll=False)
         else:
             self.detail.show_machine(self.machines.get(self.selected))
-        self.today.show_machines(machines, self.selected)
+        self.changes.show_machines(machines, self.selected)
         self._fit()
 
     def select(self, equip):
@@ -398,7 +390,7 @@ class OverviewPage(QWidget):
     def _show_selection(self, scroll=True):
         for equip, card in self.cards.items():
             card.set_selected(equip == self.selected)
-        self.today.set_selected(self.selected)
+        self.changes.set_selected(self.selected)
         self.detail.show_machine(self.machines.get(self.selected))
         if scroll and self.selected in self.cards:
             self.scroll.ensureWidgetVisible(self.cards[self.selected], 0, 0)
@@ -413,20 +405,9 @@ class OverviewPage(QWidget):
         room = self.height() - detail_h - SPACING
         height = max(min(content, room), min(content, card_h))
         self.scroll.setFixedHeight(height)
-        self.today.set_height(height)  # as tall as the cards
-
-    def _place_today(self):
-        """The cutter-changes card at the right of the cards, as wide as TODAY_W when there is room;
-        hidden when six cards across and it don't fit (small screens). It never makes the window
-        wider."""
-        room = self.width() - self.scroll.minimumWidth() - SPACING
-        show = room >= TODAY_MIN_W
-        self.today.setVisible(show)
-        self.scroll.setMaximumWidth(self.width() - SPACING - min(TODAY_W, room) if show else QWIDGETSIZE_MAX)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._place_today()
         self._fit()
 
     def keyPressEvent(self, event):
