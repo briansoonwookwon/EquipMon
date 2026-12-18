@@ -1,28 +1,19 @@
-"""Overview page: one card per machine (status, cutter counts, time left per part group), and below
-them the detail panel of the selected machine."""
+"""Overview page: one card per machine (status; top, bottom and module cutter counts; Sepa Vulkollan
+counts), the cutter changes at their right, and below them the detail panel of the selected machine."""
 import html
 import math
 from datetime import datetime
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from src import config, theme
-from src.data import cutter_due, cutter_hours_left, format_minutes, format_number, predicted_change, status_codes
+from src.data import count_due, cutter_hours_left, format_number, predicted_change, status_codes
 from src.detail_panel import WORN, DetailPanel
-from src.status import COLORS, LEVEL_COLORS, paint_pill, paint_swatch, pill_width
+from src.status import COLORS, paint_pill, paint_swatch, pill_width
 from src.today_card import TODAY_MIN_W, TODAY_W, TodayCard
 from src.widgets import LEFT, RIGHT, CardGrid, pixel_font
-
-# What each part group shows on a card, and in how many rows:
-#   electrodes and SRS: the two in use (see config.IN_USE); a group of one or two parts (PET): all
-#   of them; any other group: the part with the least time left.
-GROUP_MODES = ["in_use" if any(a in config.IN_USE_PARTS for a, _ in parts) else "all" if len(parts) <= 2
-               else "soonest" for _, parts in config.PART_GROUPS]
-GROUP_ROWS = [1 if mode == "soonest" else 2 if mode == "in_use" else len(parts)
-              for mode, (_, parts) in zip(GROUP_MODES, config.PART_GROUPS)]
-
 
 class Metrics:
     """Text and spacing on a card for a text size in percent (config.CARD_TEXT_SIZE; 100 = normal)."""
@@ -37,13 +28,18 @@ class Metrics:
         self.name, self.status, self.label, self.small, self.count, self.title = (
             px(19), px(16), px(13), px(14), px(22), px(17))
         self.pill_y, self.pill_h = 8, px(30)                              # name box
-        self.label_y, self.label_h = self.pill_y + self.pill_h + 4, px(17)  # "Center", "Upper", "Final"
-        self.count_y, self.count_h = self.label_y + self.label_h, px(28)    # cutter counts
-        self.parts_top = self.count_y + self.count_h + 5
-        self.row = px(20)        # one part row
-        self.group_w = px(84)    # "Electrode", "SRS", "PET" column
+        self.label_h = px(17)    # legend: a heading line
+        # Rows of counts: each a line with its name ("Top", "Bottom", ...; the first one also with the
+        # column names), and the numbers under it.
+        self.head, self.head_h = px(12), px(16)
+        self.count_h = px(25)
+        self.block = self.head_h + self.count_h
+        self.rows_y = self.pill_y + self.pill_h + px(4)
+        self.divider_y = self.rows_y + self.block * len(config.COUNT_ROWS) + px(3)
+        self.sepa_y = self.divider_y + px(3)  # Sepa Vulkollan, under a line
+        self.row = px(20)        # legend: one entry
         self.heading = px(18)    # legend: a heading's height with the gap under it
-        self.height = self.parts_top + self.row * sum(GROUP_ROWS) + 8
+        self.height = self.sepa_y + self.block + 6
 
 
 _metrics = Metrics(100)
@@ -85,26 +81,23 @@ def _mix(a, b, t):
                   round(a.blue() + (b.blue() - a.blue()) * t))
 
 
-def short_name(name):
-    """"Upper 2" -> "U2", "Center 1" -> "C1", "Lower" -> "L": for cards too narrow for the full name."""
-    return "".join(word if word.isdigit() else word[0] for word in name.split())
-
-
-COUNT_PAD = 4     # padding of the red box around a cutter count at the limit
-COUNT_GAP = 4     # between two count columns' red boxes
-COUNT_MARGIN = 10  # card edge to the first and last red box (numbers then start at x = 14)
+COUNT_PAD = 4      # padding of the red box around a cutter count at the limit
+COUNT_GAP = 4      # between two count columns' red boxes
+COUNT_MARGIN = 10  # card edge to the first and last red box (numbers then end at the text edge)
+ROW_LINE = QColor("#edf0f4")  # faint line between two rows of counts
 
 
 def widest_count(machines, base):
-    """The cutter count text, over all machines, that takes the most room (sizes the counts on every
-    card alike)."""
+    """The count text, over all machines and all rows, that takes the most room (sizes the counts on
+    every card alike)."""
     fm = QFontMetricsF(pixel_font(base, 20, True))
-    texts = [format_number(v) for m in machines for _, _, v in m.counts if v is not None]
+    texts = [format_number(v) for m in machines
+             for v in [v for _, _, v in m.counts] + list((m.more or {}).values()) if v is not None]
     return max(texts, key=fm.horizontalAdvance, default="–")
 
 
 def count_box_width(card_w):
-    """Width of one cutter count column on a card: the room for its red box."""
+    """Width of one count column (Center, Upper, Final) on a card: the room for a red box."""
     n = len(config.CUTTERS)
     return (card_w - 2 * COUNT_MARGIN - (n - 1) * COUNT_GAP) / n
 
@@ -126,13 +119,13 @@ def _frame(p, widget, border, width, fill):
 
 
 def tooltip(m, now=None):
-    """Hover text of a card: the predicted change time of each cutter."""
+    """Hover text of a card: the predicted change time of each cutter, top and bottom."""
     now = now or datetime.now()
     rows = []
-    for _, name, count in m.counts:
-        hours, when = cutter_hours_left(count), predicted_change(count, now)
+    for address, name, count in m.cutter_counts:
+        hours, when = cutter_hours_left(count, m.equip), predicted_change(count, now, m.equip)
         change = "–" if when is None else "now" if hours == 0 else f"{when:%Y-%m-%d %H:%M}"
-        colour = f' style="color:{COLORS["red"].name()}"' if cutter_due(count) else ""
+        colour = f' style="color:{COLORS["red"].name()}"' if count_due(address, count) else ""
         rows.append(f'<tr><td style="padding:1px 14px 1px 0">{html.escape(name)}</td>'
                     f"<td><b{colour}>{change}</b></td></tr>")
     return f"<b>Predicted cutter change</b><table style='margin-top:4px'>{''.join(rows)}</table>"
@@ -178,8 +171,6 @@ class EquipmentCard(QWidget):
         M = metrics()
         f = self.font()
         self._f_status, self._f_label = pixel_font(f, M.status), pixel_font(f, M.label)
-        self._f_small, self._f_pill = pixel_font(f, M.small), pixel_font(f, M.small, True)
-        ROW = M.row
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w = self.width()
@@ -209,70 +200,70 @@ class EquipmentCard(QWidget):
             size -= 1
         paint_pill(p, QRectF(x, M.pill_y, room, M.pill_h), m.name, colour, pixel_font(self.font(), size, True))
 
-        # The cutter counts side by side, each in its own column on every card (a cutter the machine
-        # doesn't have leaves its column empty); a count at the limit is in a red box. One text size
-        # on every card (see count_font). Each column is as wide as a red box can be; the boxes may
-        # reach into the card's side margins, the numbers start in line with the text below.
+        # The counts as a table: a column each for Center, Upper and Final across the whole card, and
+        # a row each for Top, Bottom and Module (config.COUNT_ROWS), its name on a line above the
+        # numbers; a value the machine doesn't have leaves its place empty. Numbers are right-aligned
+        # so their digits line up; a count at its limit (see data.count_limit) is in a red box. One text size on
+        # every card, sized for the widest count of all machines (see count_font) on the narrowest
+        # card (they can differ by a pixel).
         x = 14
-        box_w = count_box_width(w)
-        column = {address: i for i, (address, _) in enumerate(config.CUTTERS)}
-        # Sized for the narrowest card in the grid (they can differ by a pixel), so all get the same.
         narrowest = min((c.width() for c in getattr(self.parentWidget(), "cards", ()) if c is not None), default=w)
-        font = count_font(self.font(), count_box_width(min(w, narrowest)), self.count_sample)
-        for address, name, value in m.counts:
-            text = "–" if value is None else format_number(value)
-            box_x = COUNT_MARGIN + column[address] * (box_w + COUNT_GAP)
-            cx, text_w = box_x + COUNT_PAD, box_w - 2 * COUNT_PAD
-            p.setFont(self._f_label)
-            p.setPen(MUTED)
-            p.drawText(QRectF(cx, M.label_y, box_w - COUNT_PAD, M.label_h), LEFT, name.removesuffix(" Cutter"))
-            if cutter_due(value):
-                paint_pill(p, QRectF(box_x, M.count_y + 1, pill_width(text, font, COUNT_PAD), M.count_h - 2),
-                           text, "red", font, COUNT_PAD)
-            else:
-                p.setFont(font)
-                p.setPen(INK)
-                p.drawText(QRectF(cx, M.count_y, text_w + 1, M.count_h), LEFT, text)
+        font = count_font(f, count_box_width(min(w, narrowest)), self.count_sample)
+        plain = pixel_font(f, font.pixelSize())
+        f_head, f_row = pixel_font(f, M.head), pixel_font(f, M.head)  # column names; row names, semi-bold
+        f_row.setWeight(QFont.Weight.DemiBold)
+        fm_head, fm_row = QFontMetricsF(f_head), QFontMetricsF(f_row)
+        box_w = count_box_width(w)
+        values = {address: v for address, _, v in m.counts} | (m.more or {})
 
-        # Part groups (see GROUP_MODES): the electrodes and SRS in use, all PET parts; and their times.
-        name_x = x + M.group_w
-        y = M.parts_top
-        fm = QFontMetricsF(self._f_small)
-        for g, rows, mode in zip(m.groups, GROUP_ROWS, GROUP_MODES):
-            p.setFont(self._f_small)
+        def column(i):  # left edge of column i
+            return COUNT_MARGIN + i * (box_w + COUNT_GAP)
+
+        def head_line(y, name, heads):
+            """The row's name on the left; `heads` (column, text) right-aligned in their columns."""
+            start = min((column(i) + box_w - COUNT_PAD - fm_head.horizontalAdvance(t) for i, t in heads), default=w)
+            room = max(0, start - x - 6)
+            p.setFont(f_row)
             p.setPen(INK_2)
-            p.drawText(QRectF(x, y, M.group_w, ROW), LEFT, g.name)
-            shown = (g.in_use[:rows] if mode == "in_use" else g.parts[:rows] if mode == "all" else []) or [g.soonest]
-            lines = []  # (part, time text, worn, room left for the name)
-            for part in shown:
-                text = format_minutes(part.minutes) if part else "–"
-                worn = part is not None and part.level in WORN
-                time_w = pill_width(text, self._f_pill, 6) if worn else fm.horizontalAdvance(text)
-                lines.append((part, text, worn, right - time_w - name_x - 6))
-            # Names in full, or all short ("U2") when one of them doesn't fit, or none at all when
-            # even a short one doesn't (very narrow cards).
-            def fits(form):
-                return all(part is None or fm.horizontalAdvance(form(part.name)) <= room
-                           for part, _, _, room in lines)
-            full = fits(str)
-            names = full or fits(short_name)
-            for part, text, worn, room in lines:
-                if worn:
-                    pw = pill_width(text, self._f_pill, 6)
-                    paint_pill(p, QRectF(right - pw, y + 1, pw, ROW - 2), text, LEVEL_COLORS[part.level],
-                               self._f_pill, 6)
+            p.drawText(QRectF(x, y, room, M.head_h), LEFT, fm_row.elidedText(name, Qt.TextElideMode.ElideRight, room))
+            p.setFont(f_head)
+            p.setPen(MUTED)
+            for i, text in heads:
+                p.drawText(QRectF(column(i), y, box_w - COUNT_PAD, M.head_h), RIGHT, text)
+
+        def numbers(y, counts, first=0, top=False):
+            for i, (address, _) in enumerate(counts, start=first):
+                if address not in values:
+                    continue
+                value = values[address]
+                text = "–" if value is None else format_number(value)
+                if count_due(address, value):
+                    pw = pill_width(text, font, COUNT_PAD)
+                    paint_pill(p, QRectF(column(i) + box_w - pw, y + 2, pw, M.count_h - 4), text, "red", font,
+                               COUNT_PAD)
                 else:
-                    p.setFont(self._f_small)
+                    p.setFont(font if top else plain)
                     p.setPen(INK)
-                    p.drawText(QRectF(x, y, right - x, ROW), RIGHT, text)
-                if part is not None and names:
-                    name = part.name if full else short_name(part.name)
-                    if fm.horizontalAdvance(name) <= room:
-                        p.setFont(self._f_small)
-                        p.setPen(MUTED)
-                        p.drawText(QRectF(name_x, y, room, ROW), LEFT, name)
-                y += ROW
-            y += ROW * (rows - len(shown))
+                    p.drawText(QRectF(column(i), y, box_w - COUNT_PAD, M.count_h), RIGHT, text)
+
+        y = M.rows_y
+        for r, (row, counts) in enumerate(config.COUNT_ROWS):
+            if r:
+                p.setPen(ROW_LINE)
+                p.drawLine(QPointF(x, y), QPointF(right, y))
+            heads = [(i, name.removesuffix(" Cutter")) for i, (_, name) in enumerate(config.CUTTERS)] if r == 0 else []
+            head_line(y, row, heads)
+            numbers(y + M.head_h, counts, top=counts is config.CUTTERS)  # top cutters in bold
+            y += M.block
+
+        # Sepa Vulkollan under a line, OP and MC in the last columns.
+        p.setPen(QColor(theme.BORDER))
+        p.drawLine(QPointF(x, M.divider_y), QPointF(right, M.divider_y))
+        first = max(0, len(config.CUTTERS) - len(config.SEPA_VULKOLLAN))
+        head_line(M.sepa_y, "Sepa Vulkollan",
+                  [(first + i, name.removeprefix("Sepa Vulkollan").strip())
+                   for i, (_, name) in enumerate(config.SEPA_VULKOLLAN)])
+        numbers(M.sepa_y + M.head_h, config.SEPA_VULKOLLAN, first)
         p.end()
 
 
@@ -323,13 +314,8 @@ class LegendCard(QWidget):
         y += math.ceil(len(codes) / 2) * ROW + 10
         heading(y, "Limits")
         y += M.heading
-        for colour, text, value in (
-            (LEVEL_COLORS["soon"], "Replace soon", f"≤ {format_minutes(config.REPLACE_SOON_MINUTES)}"),
-            (LEVEL_COLORS["now"], "Replace now", f"≤ {format_minutes(config.REPLACE_NOW_MINUTES)}"),
-            ("red", "Cutter", f"≥ {format_number(config.CUTTER_ALARM_COUNT)}"),
-        ):
-            entry(x, y, right - x, colour, text, value)
-            y += ROW
+        entry(x, y, right - x, "red", "Cutter", f"≥ {format_number(config.CUTTER_ALARM_COUNT)}")
+        entry(x, y + ROW, right - x, "red", "Module", f"≥ {format_number(config.CUTTER_MODULE_ALARM_COUNT)}")
         p.end()
 
 

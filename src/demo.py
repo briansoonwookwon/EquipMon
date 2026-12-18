@@ -33,10 +33,10 @@ class Plant:
         self.rng = random.Random(seed)
         self.start = self.t = start
         self.opened = opened or start + 3600  # when the window opens (the history before it is pre-filled)
-        codes = data.status_codes()  # the first one listed is taken as "running"
+        codes = data.status_codes()  # the first blue one (else the first one listed) is taken as "running"
         oranges = [c for c, _, colour in codes if colour == "orange"]
         reds = [c for c, _, colour in codes if colour == "red"]
-        self.code = {"run": codes[0][0]}
+        self.code = {"run": next((c for c, _, colour in codes if colour == "blue"), codes[0][0])}
         if oranges:
             self.code["wait"] = oranges[0]
             self.code["stop"] = oranges[-1]
@@ -44,12 +44,21 @@ class Plant:
             self.code["trouble"] = reds[0]
         self.kind = {code: kind for kind, code in reversed(list(self.code.items()))}
         self.equips = EQUIPS
+        more = self.more = random.Random(seed + 1)  # for the counts in config.MORE_COUNTS
         self.state, self.sticky, self.script = {}, set(), []
         for equip in self.equips:
             s = {config.STATUS_ADDRESS: self.code["run"]}
             base = config.CUTTER_ALARM_COUNT - self.rng.choice((self.rng.randint(1_000, 90_000),) * 5 + (-6_000,))
             for a in config.COUNT_ADDRESSES:
                 s[a] = base - self.rng.randint(0, 20_000)
+            # Bottom cutters a little behind the top ones, modules and Sepa Vulkollan on their own
+            # (a second random generator, so the rest of the demo stays as it was).
+            for (top, _), (bottom, _) in zip(config.CUTTERS, config.CUTTERS_BOTTOM):
+                s[bottom] = max(0, s[top] - more.randint(500, 40_000))
+            for a, _ in config.CUTTER_MODULES:
+                s[a] = more.randint(1_500_000, 7_700_000)
+            for a, _ in config.SEPA_VULKOLLAN:
+                s[a] = more.randint(8_000, 95_000)
             for a in config.PART_ADDRESSES:
                 s[a] = self.rng.uniform(320, 1450) * 60
             # One upper and one center electrode in use (H-1/H-2 have no upper ones); one upper and
@@ -91,7 +100,7 @@ class Plant:
             def apply():
                 if n <= len(self.equips) and cutter < len(config.COUNT_ADDRESSES):
                     minutes = (config.CUTTER_POPUP_MINUTES or 60) * share
-                    per_minute = config.CUTTER_FACTOR * config.CUTTER_RATE  # as data.cutter_hours_left
+                    per_minute = config.CUTTER_FACTOR * data.cutter_rate(self.equips[n - 1])  # as data.cutter_hours_left
                     self.state[self.equips[n - 1]][config.COUNT_ADDRESSES[cutter]] = round(
                         config.CUTTER_LIFE_COUNT - minutes * per_minute)
             return apply
@@ -110,6 +119,8 @@ class Plant:
         left(5, 2, 0, 12)                 # machine 5: a PET part runs out at minute 12 and is replaced
         left(7, 1, 0, 30)                 # machine 7: an SRS part is replaced at minute 30
         status(3, "wait")()
+        if len(self.equips) >= 12 and config.MODULE_ADDRESSES:  # machine 12 (LAM #4-1): a module at its limit
+            self.state[self.equips[11]][config.MODULE_ADDRESSES[-1]] = config.CUTTER_MODULE_ALARM_COUNT + 24_000
         self.script = sorted([
             (self.start + 10 * 60, status(16, "stop", sticky=True)),
             (self.start + 20 * 60, status(16, "run", sticky=False)),
@@ -139,6 +150,9 @@ class Plant:
                 continue
             for a in config.COUNT_ADDRESSES:
                 if self.rng.random() < dt / SECONDS_PER_CUT:
+                    s[a] += 1
+            for a in config.MORE_COUNT_ADDRESSES:
+                if self.more.random() < dt / SECONDS_PER_CUT:
                     s[a] += 1
             flags = data.in_use_of(s)
             for a in config.PART_ADDRESSES:

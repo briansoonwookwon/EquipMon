@@ -39,20 +39,50 @@ LAYOUTS = (
 )
 LAYOUT = 3  # [in app] the layout used: 1 = the first one above
 
-# Cutter counts: (address, name).
+# Cutter counts (top cutters): (address, name). These are checked against the limits below and
+# used for the predicted cutter changes.
 CUTTERS = (
     ("D37000", "Center Cutter"),
     ("D37002", "Upper Cutter"),
     ("D37004", "Final Cutter"),
 )
-# [in app] a cutter count at or above this is shown in red, and its card's outline turns red
+# More counts shown on the equipment cards (not checked against any limit). The cutter rows are in
+# the same order as CUTTERS: Center, Upper, Final.
+CUTTERS_BOTTOM = (
+    ("D37018", "Center Cutter (Bottom)"),
+    ("D37020", "Upper Cutter (Bottom)"),
+    ("D37022", "Final Cutter (Bottom)"),
+)
+CUTTER_MODULES = (
+    ("D37024", "Center Cutter Module"),
+    ("D37026", "Upper Cutter Module"),
+    ("D37028", "Final Cutter Module"),
+)
+SEPA_VULKOLLAN = (
+    ("D37030", "Sepa Vulkollan OP"),
+    ("D37032", "Sepa Vulkollan MC"),
+)
+# The rows of counts on a card: (row name, counts).
+COUNT_ROWS = (("Top", CUTTERS), ("Bottom", CUTTERS_BOTTOM), ("Module", CUTTER_MODULES))
+# [in app] a top or bottom cutter count at or above this is shown in red, and its card's outline
+# turns red
 CUTTER_ALARM_COUNT = 1900000
-# Predicted cutter change, shown when the mouse is over a card:
-#   hours left = (CUTTER_LIFE_COUNT - count) / CUTTER_FACTOR / CUTTER_RATE / 60
+# [in app] the same for a cutter module count
+CUTTER_MODULE_ALARM_COUNT = 8000000
+# Predicted change of the top and bottom cutters (the "Cutter changes" card, the popup, and when the
+# mouse is over a card):
+#   hours left = (CUTTER_LIFE_COUNT - count) / CUTTER_FACTOR / rate / 60
 #   predicted change = now + hours left        (a count at or over the life: "now")
+# rate is CUTTER_RATE, or the machine's own one in CUTTER_RATES (EquipID: rate).
 CUTTER_LIFE_COUNT = 2000000  # [in app]
 CUTTER_FACTOR = 0.8
 CUTTER_RATE = 230
+CUTTER_RATES = {
+    "D1ALAM001": 150,  # LAM #H-1
+    "D1ALAM002": 150,  # LAM #H-2
+}
+PREDICTED_ADDRESSES = tuple(a for a, _ in CUTTERS + CUTTERS_BOTTOM)  # counts with a predicted change
+MODULE_ADDRESSES = tuple(a for a, _ in CUTTER_MODULES)
 # The "Cutter changes" card on the Overview page lists the cutters predicted to need changing
 # before midnight ("Today"), or in this many hours from now (its "Next 12 h" button)
 CUTTER_LOOKAHEAD_HOURS = 12
@@ -69,8 +99,9 @@ PART_GROUPS = (
 )
 # Values some machines don't have: they are not shown, counted or checked for these EquipIDs.
 NOT_USED = {
-    "D1ALAM001": ("D37002", "D37006", "D37007"),  # Upper Cutter, Electrode Upper 1 and Upper 2
-    "D1ALAM002": ("D37002", "D37006", "D37007"),
+    # Upper Cutter (top, bottom and module), Electrode Upper 1 and Upper 2
+    "D1ALAM001": ("D37002", "D37020", "D37026", "D37006", "D37007"),
+    "D1ALAM002": ("D37002", "D37020", "D37026", "D37006", "D37007"),
 }
 # Which parts are in use: (address, (part addresses, ...)). The value is binary digits, one per
 # part in the order listed, leftmost first; 1 = in use. For the electrodes, "0110" = Upper 2 and
@@ -87,7 +118,9 @@ REPLACE_NOW_MINUTES = 10   # [in app] at or below this: "Replace now" (red)
 
 COUNT_ADDRESSES = tuple(a for a, _ in CUTTERS)
 PART_ADDRESSES = tuple(a for _, parts in PART_GROUPS for a, _ in parts)
-VALUE_ADDRESSES = COUNT_ADDRESSES + PART_ADDRESSES
+MORE_COUNTS = CUTTERS_BOTTOM + CUTTER_MODULES + SEPA_VULKOLLAN
+MORE_COUNT_ADDRESSES = tuple(a for a, _ in MORE_COUNTS)
+VALUE_ADDRESSES = COUNT_ADDRESSES + PART_ADDRESSES + MORE_COUNT_ADDRESSES
 
 # Column names in the query result.
 EQUIP_COLUMN = "EquipID"

@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from src import config, settings, theme
 from src.cutter_alert import CutterAlert
-from src.data import Fetcher, cutter_due, format_minutes, format_number, summarize
+from src.data import Fetcher, format_minutes, format_number, summarize
 from src.events import EventLog, EventsPage
 from src.overview_page import OverviewPage
 from src.status import LEVEL_COLORS, color
@@ -186,14 +186,15 @@ class MainWindow(QMainWindow):
         self.badge.setText(f'<span style="color:{color(name).name()}">■</span>&nbsp; {text}')
 
     def _show_counts(self, machines):
-        """Cutters whose count reached the limit, and materials with little time left."""
-        cutters = [(m, name, v) for m in machines for _, name, v in m.counts if cutter_due(v)]
+        """Cutters and cutter modules whose count reached the limit, and materials with little time left."""
+        cutters = [(m, name, v) for m in machines for name, v in m.cutters_due]
         parts = sorted(((m, p) for m in machines for p in m.parts if p.level in LEVEL_COLORS),
                        key=lambda mp: mp[1].minutes)
         soon = format_minutes(config.REPLACE_SOON_MINUTES)
         for label, colour, text, count, tip in (
             (self.cutters_due, "red", "Cutters to change", len(cutters),
-             f"Cutter count at or above {format_number(config.CUTTER_ALARM_COUNT)}:\n"
+             f"Cutter count at or above {format_number(config.CUTTER_ALARM_COUNT)}, cutter module count "
+             f"at or above {format_number(config.CUTTER_MODULE_ALARM_COUNT)}:\n"
              + "\n".join(f"{m.name} {name}: {format_number(v)}" for m, name, v in cutters)),
             (self.parts_due, "orange", f"Materials ≤ {soon}", len(parts),
              f"Materials with {soon} or less left:\n"

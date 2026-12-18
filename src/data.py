@@ -12,7 +12,7 @@ from src import config
 from src.db import request_equipment_data
 
 # Display names: "Center Cutter", "Electrode Upper 1", ...
-LABELS = {a: name for a, name in config.CUTTERS} | {
+LABELS = {a: name for a, name in config.CUTTERS + config.MORE_COUNTS} | {
     a: f"{group} {name}" for group, parts in config.PART_GROUPS for a, name in parts
 }
 LEVEL_RANK = {"unknown": 0, "ok": 1, "soon": 2, "now": 3}
@@ -57,15 +57,26 @@ class Machine:
     counts: list     # [(address, name, value or None)] for config.CUTTERS
     groups: list     # [Group] for config.PART_GROUPS
     updated: object  # newest LatestUpdate
+    more: dict = None  # {address: value or None} for config.MORE_COUNTS (not the ones in NOT_USED)
 
     @property
     def parts(self):
         return [p for g in self.groups for p in g.parts]
 
     @property
+    def all_counts(self):
+        """[(address, name, value or None)]: the top cutters, then config.MORE_COUNTS."""
+        return self.counts + [(a, LABELS[a], v) for a, v in (self.more or {}).items()]
+
+    @property
+    def cutter_counts(self):
+        """[(address, name, value or None)] of the counts with a predicted change: top and bottom cutters."""
+        return [c for c in self.all_counts if c[0] in config.PREDICTED_ADDRESSES]
+
+    @property
     def cutters_due(self):
-        """[(name, count)] of the cutters whose count reached the limit."""
-        return [(name, v) for _, name, v in self.counts if cutter_due(v)]
+        """[(name, count)] of the counts at their limit: cutters (top and bottom) and cutter modules."""
+        return [(name, v) for address, name, v in self.all_counts if count_due(address, v)]
 
 
 def cell(value):
@@ -152,17 +163,22 @@ def in_use_of(values):
     return in_use
 
 
-def cutter_hours_left(count):
+def cutter_rate(equip=None):
+    """The cutter rate of a machine: its own in config.CUTTER_RATES, else config.CUTTER_RATE."""
+    return config.CUTTER_RATES.get(equip, config.CUTTER_RATE)
+
+
+def cutter_hours_left(count, equip=None):
     """Hours until the cutter needs changing (see config.CUTTER_LIFE_COUNT), at least 0; None
-    without a count. 1,000,000 -> 57.97."""
+    without a count. 1,000,000 -> 57.97 (at rate 230)."""
     if count is None:
         return None
-    return max(0.0, (config.CUTTER_LIFE_COUNT - count) / config.CUTTER_FACTOR / config.CUTTER_RATE / 60)
+    return max(0.0, (config.CUTTER_LIFE_COUNT - count) / config.CUTTER_FACTOR / cutter_rate(equip) / 60)
 
 
-def predicted_change(count, now=None):
+def predicted_change(count, now=None, equip=None):
     """When the cutter is predicted to need changing: now + its hours left; None without a count."""
-    hours = cutter_hours_left(count)
+    hours = cutter_hours_left(count, equip)
     return None if hours is None else (now or datetime.now()) + timedelta(hours=hours)
 
 
@@ -189,16 +205,32 @@ def cutter_changes(machines, now=None, hours=None):
     end = cutter_changes_end(now, hours)
     changes = []
     for m in machines:
-        for _, name, count in m.counts:
-            hours = cutter_hours_left(count)
-            if hours is not None and now + timedelta(hours=hours) < end:
-                changes.append(CutterChange(m, name, count, hours, now + timedelta(hours=hours)))
+        for _, name, count in m.cutter_counts:
+            left = cutter_hours_left(count, m.equip)
+            if left is not None and now + timedelta(hours=left) < end:
+                changes.append(CutterChange(m, name, count, left, now + timedelta(hours=left)))
     return sorted(changes, key=lambda c: (c.hours, -c.count, natural_key(c.machine.equip)))
 
 
 def cutter_due(count):
-    """True when a cutter count has reached config.CUTTER_ALARM_COUNT."""
+    """True when a cutter count (top or bottom) has reached config.CUTTER_ALARM_COUNT."""
     return count is not None and count >= config.CUTTER_ALARM_COUNT
+
+
+def count_limit(address):
+    """The alarm count of a count: config.CUTTER_ALARM_COUNT for top and bottom cutters,
+    config.CUTTER_MODULE_ALARM_COUNT for cutter modules, None for counts without one."""
+    if address in config.PREDICTED_ADDRESSES:
+        return config.CUTTER_ALARM_COUNT
+    if address in config.MODULE_ADDRESSES:
+        return config.CUTTER_MODULE_ALARM_COUNT
+    return None
+
+
+def count_due(address, count):
+    """True when a count has reached its alarm count (see count_limit)."""
+    limit = count_limit(address)
+    return limit is not None and count is not None and count >= limit
 
 
 def part_level(minutes):
@@ -263,6 +295,7 @@ def summarize(snapshot):
             counts=[(a, name, number(values.get(a))) for a, name in config.CUTTERS if a not in unused],
             groups=groups,
             updated=snapshot.updated.get(equip),
+            more={a: number(values.get(a)) for a in config.MORE_COUNT_ADDRESSES if a not in unused},
         ))
     return machines
 

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from src import config, theme
-from src.data import cutter_changes, cutter_changes_end, cutter_due, format_number
+from src.data import cutter_changes, cutter_changes_end, cutter_due, display_name, format_number
 from src.status import COLORS, paint_pill, paint_swatch, pill_width
 from src.widgets import LEFT, RIGHT, pixel_font
 
@@ -232,9 +232,10 @@ class TodayCard(QFrame):
         overdue = sum(c.hours == 0 for c in changes)
         self.count.setText(str(len(changes)) if not overdue else
                            f'{len(changes)}&nbsp;&nbsp;<span style="color:{RED.name()}">({overdue} now)</span>')
+        rates = ", ".join([f"{config.CUTTER_RATE:g}"] + [f"{display_name(e)} {r:g}" for e, r in config.CUTTER_RATES.items()])
         self.note.setToolTip(
             f"Predicted change = now + (life count {format_number(config.CUTTER_LIFE_COUNT)} − count)"
-            f" ÷ {config.CUTTER_FACTOR:g} ÷ {config.CUTTER_RATE:g} per minute.\n"
+            f" ÷ {config.CUTTER_FACTOR:g} ÷ rate ({rates}) per minute.\n"
             f"Counts in red are at or above {format_number(config.CUTTER_ALARM_COUNT)}.\n"
             "Click a row to open its machine.")
 
