@@ -3,6 +3,7 @@ __pycache__/
 build/
 dist/
 .venv/
+.vscode/
 
 # Settings changed in the app
 settings.json
