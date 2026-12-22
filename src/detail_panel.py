@@ -217,11 +217,22 @@ class DetailPanel(QFrame):
         for tile in tiles:
             tile.siblings = tiles
 
-        # Right: the cutter changes of all machines (the overview page fills them in).
+        # Right: the cutter changes of all machines (the overview page fills them in, and may move
+        # them to the right of the equipment boxes: see hold_changes).
+        self.grid = grid
         self.changes = CutterChanges()
-        grid.addWidget(self.changes, 0, 2, 4, 1)
         grid.setColumnStretch(1, 5)
-        grid.setColumnStretch(2, 3)
+        self.hold_changes(True)
+
+    def hold_changes(self, hold):
+        """Show the cutter changes in the right column, or leave it out (they are shown elsewhere;
+        the middle column then takes the room)."""
+        if hold:
+            self.changes.set_narrow(False)
+            self.grid.addWidget(self.changes, 0, 2, 4, 1)
+        else:
+            self.grid.removeWidget(self.changes)
+        self.grid.setColumnStretch(2, 3 if hold else 0)
 
     def show_limits(self):
         """The colour key of the remaining times (again when the settings change)."""

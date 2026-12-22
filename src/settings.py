@@ -61,6 +61,8 @@ SETTINGS = (
             "min", 0, 100_000, 5),
     Setting("LAYOUT", "Equipment layout", "Where the equipment boxes are on the Overview page",
             "", 1, len(config.LAYOUTS), choices=tuple(name for name, _ in config.LAYOUTS)),
+    Setting("CUTTER_CHANGES_PLACE", "Cutter changes", "Where the cutter changes are on the Overview page",
+            "", 1, len(config.CUTTER_CHANGES_PLACES), choices=config.CUTTER_CHANGES_PLACES),
 )
 DEFAULTS = {s.key: getattr(config, s.key) for s in SETTINGS}  # as written in config.py
 

@@ -86,6 +86,11 @@ MODULE_ADDRESSES = tuple(a for a, _ in CUTTER_MODULES)
 # The "Cutter changes" card on the Overview page lists the cutters predicted to need changing
 # before midnight ("Today"), or in this many hours from now (its "Next 12 h" button)
 CUTTER_LOOKAHEAD_HOURS = 12
+# Where the "Cutter changes" card goes on the Overview page: (name in the Settings popup)
+CUTTER_CHANGES_PLACES = ("1: In the detail panel", "2: Right of the equipment boxes")
+# [in app] the place used: 1 = the first one above. On the right only when the window is wide enough
+# for six boxes across and the card; otherwise it stays in the detail panel
+CUTTER_CHANGES_PLACE = 1
 # [in app] a popup appears when a cutter's predicted change is this many minutes away or less
 # (or its life count is reached); once per cutter until it is changed. 0 = no popups
 CUTTER_POPUP_MINUTES = 60

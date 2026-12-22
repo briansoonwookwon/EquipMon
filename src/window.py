@@ -212,6 +212,7 @@ class MainWindow(QMainWindow):
     def apply_settings(self):
         """Use changed settings right away, on the values already on screen too."""
         self.overview.detail.show_limits()
+        self.overview.place_changes()
         self._show_machines(summarize(self.snapshot) if self.snapshot else [])
         self.start()
 

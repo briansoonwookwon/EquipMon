@@ -1,17 +1,19 @@
 """Overview page: one card per machine (status; top, bottom and module cutter counts; Sepa Vulkollan
-counts), and below them the detail panel: the selected machine, and the cutter changes of all."""
+counts), and below them the detail panel: the selected machine, and the cutter changes of all (or
+those at the right of the cards: config.CUTTER_CHANGES_PLACE)."""
 import html
 import math
 from datetime import datetime
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLayout, QScrollArea, QVBoxLayout, QWidget
 
 from src import config, theme
 from src.data import count_due, cutter_hours_left, format_number, predicted_change, status_codes
 from src.detail_panel import WORN, DetailPanel
 from src.status import COLORS, paint_pill, paint_swatch, pill_width
+from src.today_card import NARROW_MIN_W
 from src.widgets import LEFT, RIGHT, CardGrid, pixel_font
 
 class Metrics:
@@ -58,6 +60,9 @@ SPACING = 12
 INK, INK_2, MUTED = QColor(theme.INK), QColor(theme.INK_2), QColor(theme.MUTED)
 COLOR_RANK = {"red": 3, "orange": 2, "blue": 1, "green": 1}  # the first machine shown in detail needs attention most
 CUTTER_ALARM_COLOR = COLORS["red"]
+SIDE_W = 380       # width of the cutter changes at the right of the cards, when there is room
+SIDE_PAD = 14      # padding inside their card
+QWIDGETSIZE_MAX = 16777215  # Qt's "no maximum size"
 LEGEND = "legend"  # the legend's place in config.LAYOUTS
 
 
@@ -317,6 +322,21 @@ class LegendCard(QWidget):
         p.end()
 
 
+class SideCard(QFrame):
+    """The card at the right of the equipment cards that holds the cutter changes when they go there
+    (config.CUTTER_CHANGES_PLACE). It never makes the window wider: the overview page puts the cutter
+    changes back in the detail panel when there is no room."""
+
+    def __init__(self):
+        super().__init__(objectName="card")
+        self.box = QVBoxLayout(self)
+        self.box.setContentsMargins(SIDE_PAD, 14, SIDE_PAD, 14)
+        self.box.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+
+    def minimumSizeHint(self):
+        return QSize(0, 0)
+
+
 class OverviewPage(QWidget):
     def __init__(self):
         super().__init__()
@@ -338,12 +358,20 @@ class OverviewPage(QWidget):
         self.scroll.viewport().setObjectName("scrollViewport")
         self.scroll.setWidget(self.grid)
         self.detail = DetailPanel()
-        self.changes = self.detail.changes  # the cutter changes, in the detail panel
+        self.changes = self.detail.changes  # the cutter changes: in the detail panel or the side card
         self.changes.clicked.connect(self.select)
+        # Top: the cards, and at their right the side card when the cutter changes go there (see
+        # place_changes). Below: the detail panel, the full width.
+        self.side = SideCard()
+        self.side.hide()
+        top = QHBoxLayout()
+        top.setSpacing(SPACING)
+        top.addWidget(self.scroll, 1)
+        top.addWidget(self.side, 0, Qt.AlignmentFlag.AlignTop)
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(SPACING)
-        col.addWidget(self.scroll)
+        col.addLayout(top)
         col.addWidget(self.detail)
         col.addStretch(1)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # arrow keys move the selection
@@ -405,10 +433,29 @@ class OverviewPage(QWidget):
         room = self.height() - detail_h - SPACING
         height = max(min(content, room), min(content, card_h))
         self.scroll.setFixedHeight(height)
+        self.side.setFixedHeight(height)  # as tall as the cards
+
+    def place_changes(self):
+        """The cutter changes at the right of the cards (SIDE_W wide when there is room) if the
+        settings say so and they fit next to six cards across; otherwise in the detail panel."""
+        room = self.width() - self.scroll.minimumWidth() - SPACING
+        side = config.CUTTER_CHANGES_PLACE == 2 and room >= NARROW_MIN_W + 2 * SIDE_PAD
+        if side != (self.changes.parentWidget() is self.side):
+            if side:
+                self.side.show()
+                self.detail.hold_changes(False)
+                self.changes.set_narrow(True)
+                self.side.box.addWidget(self.changes)
+            else:
+                self.side.box.removeWidget(self.changes)
+                self.detail.hold_changes(True)
+                self.side.hide()
+        self.scroll.setMaximumWidth(self.width() - SPACING - min(SIDE_W, room) if side else QWIDGETSIZE_MAX)
+        self._fit()  # the detail panel's height may have changed
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._fit()
+        self.place_changes()
 
     def keyPressEvent(self, event):
         cols = self.grid.columns()

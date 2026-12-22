@@ -1,4 +1,5 @@
-"""Detail panel, right side: the cutters predicted to need changing today, or in the next hours."""
+"""The cutters predicted to need changing today, or in the next hours: in the detail panel (right
+side), or at the right of the equipment boxes (see config.CUTTER_CHANGES_PLACE)."""
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -21,6 +22,7 @@ from src.status import COLORS, paint_pill, paint_swatch, pill_width
 from src.widgets import LEFT, RIGHT, pixel_font
 
 MIN_W = 330  # narrowest the cutter changes can be: room for a row's machine, cutter and count
+NARROW_MIN_W = 260  # the same with the heading on two lines (long cutter names are shortened)
 ROW_H = 56
 INK, INK_2, MUTED = QColor(theme.INK), QColor(theme.INK_2), QColor(theme.MUTED)
 RED = COLORS["red"]
@@ -146,7 +148,7 @@ class ChangeList(QWidget):
 
 
 class CutterChanges(QWidget):
-    """"Cutter changes", in the detail panel: every cutter whose predicted change (see
+    """"Cutter changes": every cutter whose predicted change (see
     data.predicted_change) is before midnight ("Today") or in the next config.CUTTER_LOOKAHEAD_HOURS
     ("Next 12 h"), of all machines; soonest first."""
 
@@ -156,21 +158,16 @@ class CutterChanges(QWidget):
     def __init__(self):
         super().__init__()
         self._machines, self._selected = [], None  # last shown, to redraw when a button is pressed
-        self.setMinimumWidth(MIN_W)
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(8)
 
-        # Heading: title, date, how many, and "Today" / "Next 12 h" side by side in one box.
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        head.addWidget(QLabel("Cutter changes", objectName="panelTitle"))
+        # Heading: title, date, how many, and "Today" / "Next 12 h" side by side in one box; on one
+        # line, or on three when narrow (see set_narrow).
+        self.title = QLabel("Cutter changes", objectName="panelTitle")
         self.note = QLabel(objectName="subtle")
-        head.addWidget(self.note)
-        head.addStretch()
         self.count = QLabel(objectName="badge")
-        head.addWidget(self.count, 0, Qt.AlignmentFlag.AlignVCenter)
-        segment = QFrame(objectName="segment")
+        self.segment = segment = QFrame(objectName="segment")
         buttons = QHBoxLayout(segment)
         buttons.setContentsMargins(2, 2, 2, 2)
         buttons.setSpacing(2)
@@ -182,8 +179,12 @@ class CutterChanges(QWidget):
             self.range.addButton(button, mode)
             buttons.addWidget(button)
         self.range.idClicked.connect(lambda _: self.show_machines(self._machines, self._selected))
-        head.addWidget(segment)
-        col.addLayout(head)
+        self.heads = (QHBoxLayout(), QHBoxLayout(), QHBoxLayout())  # lines of the heading
+        for head in self.heads:
+            head.setSpacing(8)
+            col.addLayout(head)
+        self.narrow = None
+        self.set_narrow(False)
 
         # The list, in a box; as tall as the detail panel lets it be (it scrolls).
         self.list = ChangeList()
@@ -196,6 +197,33 @@ class CutterChanges(QWidget):
         scroll.viewport().setObjectName("scrollViewport")
         scroll.setWidget(self.list)
         col.addWidget(scroll, 1)
+
+    def set_narrow(self, narrow):
+        """The heading on one line (wide, in the detail panel), or on three: title and how many,
+        the buttons, the date (narrow, at the right of the equipment boxes)."""
+        if narrow == self.narrow:
+            return
+        self.narrow = narrow
+        self.setMinimumWidth(NARROW_MIN_W if narrow else MIN_W)
+        for head in self.heads:
+            while head.count():
+                head.takeAt(0)  # the widgets stay; only their places are cleared
+        vcenter = Qt.AlignmentFlag.AlignVCenter
+        first, second, third = self.heads
+        if narrow:
+            first.addWidget(self.title)
+            first.addStretch()
+            first.addWidget(self.count, 0, vcenter)
+            second.addWidget(self.segment)
+            second.addStretch()
+            third.addWidget(self.note)
+        else:
+            first.addWidget(self.title)
+            first.addWidget(self.note)
+            first.addStretch()
+            first.addWidget(self.count, 0, vcenter)
+            first.addWidget(self.segment)
+        self.layout().invalidate()
 
     def show_machines(self, machines, selected, now=None):
         self._machines, self._selected = machines, selected
