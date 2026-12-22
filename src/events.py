@@ -1,16 +1,32 @@
 """Events noticed while the app runs (materials and cutters changed), and the Events page that lists
-them."""
+them. The events are also saved in history.db (see history.py), and the Events page downloads a
+month of them as a text file."""
 import time
+from datetime import datetime
+from pathlib import Path
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, QSize, QSortFilterProxyModel, Qt, Signal
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QModelIndex,
+    QRectF,
+    QSize,
+    QSortFilterProxyModel,
+    QStandardPaths,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListView,
+    QMenu,
+    QMessageBox,
+    QPushButton,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -166,8 +182,9 @@ class EventList(QListView):
 class EventsPage(QFrame):
     machine_opened = Signal(str)  # EquipID of a double-clicked event
 
-    def __init__(self, log):
+    def __init__(self, log, history):
         super().__init__(objectName="card")
+        self.history = history
         col = QVBoxLayout(self)
         col.setContentsMargins(1, 0, 1, 6)
         col.setSpacing(0)
@@ -181,6 +198,14 @@ class EventsPage(QFrame):
         self.search = QLineEdit(placeholderText="Search", clearButtonEnabled=True)
         self.search.setFixedWidth(240)
         top.addWidget(self.search)
+        save = QPushButton("Download month", objectName="dialogButton", autoDefault=False)
+        save.setToolTip("Save all events of a month as a text file (also from before the app started)")
+        save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.months = QMenu(save)
+        self.months.aboutToShow.connect(self._list_months)  # the months saved so far, each time
+        save.setMenu(self.months)
+        top.addSpacing(8)
+        top.addWidget(save)
         col.addLayout(top)
 
         self.proxy = QSortFilterProxyModel(self)
@@ -194,3 +219,40 @@ class EventsPage(QFrame):
             self.table.horizontalHeader().resizeSection(column, width)
         self.table.doubleClicked.connect(lambda index: self.machine_opened.emit(index.data(EQUIP_ROLE)))
         col.addWidget(self.table)
+
+    def _list_months(self):
+        self.months.clear()
+        months = self.history.event_months()
+        for year, month in months:
+            text = datetime(year, month, 1).strftime("%B %Y")
+            self.months.addAction(text, lambda y=year, m=month: self.download(y, m))
+        if not months:
+            self.months.addAction("No events saved yet").setEnabled(False)
+
+    def download(self, year, month):
+        title = datetime(year, month, 1).strftime("%B %Y")
+        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        suggested = str(Path(folder) / f"EquipMon events {year}-{month:02d}.txt")
+        path, _ = QFileDialog.getSaveFileName(self, f"Download event log: {title}", suggested, "Text files (*.txt)")
+        if not path:
+            return
+        try:
+            # UTF-8 with a BOM, so Notepad shows the arrows (→) in the details on every Windows version.
+            Path(path).write_text(log_text(self.history.month_events(year, month), title), encoding="utf-8-sig")
+        except OSError as exc:
+            QMessageBox.warning(self, "Download event log", f"Could not save {path}:\n{exc.strerror or exc}")
+
+
+def log_text(rows, title):
+    """Events [(t, EquipID, name, colour, event, detail)] as text: a heading, then one aligned line
+    per event, in the order given."""
+    lines = [f"EquipMon event log, {title}",
+             f"{len(rows)} event{'' if len(rows) == 1 else 's'}, saved {datetime.now():%Y-%m-%d %H:%M:%S}", ""]
+    name_w = max([len(COLUMNS[COLUMN_EQUIP])] + [len(r[2]) for r in rows])
+    event_w = max([len(COLUMNS[COLUMN_EVENT])] + [len(r[4]) for r in rows])
+    lines.append(f"{COLUMNS[COLUMN_TIME]:<19}  {COLUMNS[COLUMN_EQUIP]:<{name_w}}  "
+                 f"{COLUMNS[COLUMN_EVENT]:<{event_w}}  {COLUMNS[COLUMN_DETAIL]}")
+    for t, _, name, _, event, detail in rows:
+        lines.append(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(t))}  {name:<{name_w}}  "
+                     f"{event:<{event_w}}  {detail}")
+    return "\n".join(lines) + "\n"

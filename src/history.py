@@ -1,4 +1,5 @@
-"""Cutter change history, kept in history.db (SQLite) for the Monthly page.
+"""Cutter change history, kept in history.db (SQLite) for the Monthly page; the Events page's
+events are saved there too, so they can be downloaded by month.
 
 Each refresh, the cutter counts (top and bottom) and cutter module counts are compared with the
 last ones seen; a count going down is a change. The last counts are saved too (every minute, at
@@ -46,6 +47,15 @@ CREATE TABLE IF NOT EXISTS changes (
     detail TEXT NOT NULL         -- "Top 1,904,230 → 12"
 );
 CREATE INDEX IF NOT EXISTS changes_t ON changes (t);
+CREATE TABLE IF NOT EXISTS events (
+    t REAL NOT NULL,       -- Unix time
+    equip TEXT NOT NULL,   -- EquipID
+    name TEXT NOT NULL,    -- shown name: "LAM #3-3"
+    colour TEXT NOT NULL,
+    event TEXT NOT NULL,   -- "Cutter changed"
+    detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_t ON events (t);
 CREATE TABLE IF NOT EXISTS counts (
     equip TEXT NOT NULL,
     address TEXT NOT NULL,
@@ -146,6 +156,28 @@ class History:
         self.db.execute(
             "INSERT INTO changes (t, equip, position, kind, scheduled, addresses, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (t, equip, position, kind, int(scheduled), "", detail))
+
+    def add_events(self, events):
+        """Save events: [(t, EquipID, name, colour, event, detail)], as in events.EventLog."""
+        if not events:
+            return
+        try:
+            self.db.executemany("INSERT INTO events (t, equip, name, colour, event, detail) VALUES (?, ?, ?, ?, ?, ?)",
+                                events)
+            self.db.commit()
+        except sqlite3.Error as exc:
+            self.error = f"Could not save to {self.path}: {exc}"
+
+    def event_months(self):
+        """[(year, month)] with saved events, newest first."""
+        rows = self.db.execute("SELECT DISTINCT strftime('%Y-%m', t, 'unixepoch', 'localtime') FROM events")
+        return sorted((tuple(int(x) for x in ym.split("-")) for ym, in rows), reverse=True)
+
+    def month_events(self, year, month):
+        """[(t, EquipID, name, colour, event, detail)] of a month, newest first."""
+        start, end = month_range(year, month)
+        return self.db.execute("SELECT t, equip, name, colour, event, detail FROM events WHERE t >= ? AND t < ?"
+                               " ORDER BY t DESC", (start, end)).fetchall()
 
     def save(self, t=None):
         """Write the counts changed since the last save, and commit."""

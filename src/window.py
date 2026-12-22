@@ -163,7 +163,7 @@ class MainWindow(QMainWindow):
         self.events = EventLog()
         self.history = History(":memory:" if demo else HISTORY_FILE)  # demo data is not saved
         self.overview = OverviewPage()
-        self.events_page = EventsPage(self.events)
+        self.events_page = EventsPage(self.events, self.history)
         self.monthly = MonthlyPage(self.history)
         self.pages = QStackedWidget()
         self.pages.addWidget(self.overview)
@@ -250,7 +250,7 @@ class MainWindow(QMainWindow):
         """Adds one refresh to the event log and the cutter change history (also used to pre-fill
         demo data)."""
         machines = machines if machines is not None else summarize(snapshot)
-        self.events.update(t, machines)
+        self.history.add_events(self.events.update(t, machines))
         if self.history.update(t, machines) and self.pages.currentIndex() == MONTHLY:
             self.monthly.refresh()
 
