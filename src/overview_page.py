@@ -229,7 +229,7 @@ class EquipmentCard(QWidget):
             for i, text in heads:
                 p.drawText(QRectF(column(i), y, box_w - COUNT_PAD, M.head_h), RIGHT, text)
 
-        def numbers(y, counts, first=0, top=False):
+        def numbers(y, counts, first=0, bold=False):
             for i, (address, _) in enumerate(counts, start=first):
                 if address not in values:
                     continue
@@ -240,7 +240,7 @@ class EquipmentCard(QWidget):
                     paint_pill(p, QRectF(column(i) + box_w - pw, y + 2, pw, M.count_h - 4), text, "red", font,
                                COUNT_PAD)
                 else:
-                    p.setFont(font if top else plain)
+                    p.setFont(font if bold else plain)
                     p.setPen(INK)
                     p.drawText(QRectF(column(i), y, box_w - COUNT_PAD, M.count_h), RIGHT, text)
 
@@ -251,7 +251,7 @@ class EquipmentCard(QWidget):
                 p.drawLine(QPointF(x, y), QPointF(right, y))
             heads = [(i, name.removesuffix(" Cutter")) for i, (_, name) in enumerate(config.CUTTERS)] if r == 0 else []
             head_line(y, row, heads)
-            numbers(y + M.head_h, counts, top=counts is config.CUTTERS)  # top cutters in bold
+            numbers(y + M.head_h, counts, bold=True)  # cutter counts (top, bottom, module) in bold
             y += M.block
 
         # Sepa Vulkollan under a line, OP and MC in the last columns.
