@@ -1,4 +1,4 @@
-"""Main window: header (pages, what needs changing, last update, connection) and the two pages."""
+"""Main window: header (pages, what needs changing, last update, connection) and the pages."""
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -22,10 +22,12 @@ from src import config, settings, theme
 from src.cutter_alert import CutterAlert
 from src.data import Fetcher, format_minutes, format_number, summarize
 from src.events import EventLog, EventsPage
+from src.history import HISTORY_FILE, History
+from src.monthly_page import MonthlyPage
 from src.overview_page import OverviewPage
 from src.status import LEVEL_COLORS, color
 
-OVERVIEW, EVENTS = range(2)
+OVERVIEW, EVENTS, MONTHLY = range(3)
 BADGES = {  # state -> (colour, text)
     "CONNECTING": ("gray", "Connecting"),
     "LIVE": ("green", "Live"),
@@ -121,7 +123,7 @@ class MainWindow(QMainWindow):
         row.addWidget(QLabel(config.APP_TITLE, objectName="appTitle"))
         row.addSpacing(28)
         self.nav = QButtonGroup(self)
-        for page, text in ((OVERVIEW, "Overview"), (EVENTS, "Events")):
+        for page, text in ((OVERVIEW, "Overview"), (EVENTS, "Events"), (MONTHLY, "Monthly")):
             button = QPushButton(text, objectName="navButton", checkable=True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setChecked(page == OVERVIEW)
@@ -159,13 +161,16 @@ class MainWindow(QMainWindow):
         body.addWidget(self.error_banner)
 
         self.events = EventLog()
+        self.history = History(":memory:" if demo else HISTORY_FILE)  # demo data is not saved
         self.overview = OverviewPage()
         self.events_page = EventsPage(self.events)
+        self.monthly = MonthlyPage(self.history)
         self.pages = QStackedWidget()
         self.pages.addWidget(self.overview)
         self.pages.addWidget(self.events_page)
+        self.pages.addWidget(self.monthly)
         body.addWidget(self.pages, 1)
-        self.nav.idToggled.connect(lambda page, on: on and self.pages.setCurrentIndex(page))
+        self.nav.idToggled.connect(self._show_page)
         self.events_page.machine_opened.connect(self.open_machine)
         self.cutter_alert = CutterAlert(self)
         self.cutter_alert.machine_opened.connect(self.open_machine)
@@ -234,9 +239,25 @@ class MainWindow(QMainWindow):
         self.nav.button(OVERVIEW).setChecked(True)
         self.overview.select(equip)
 
+    @Slot(int, bool)
+    def _show_page(self, page, on):
+        if on:
+            self.pages.setCurrentIndex(page)
+            if page == MONTHLY:
+                self.monthly.refresh()
+
     def record(self, t, snapshot, machines=None):
-        """Adds one refresh to the event log (also used to pre-fill demo data)."""
-        self.events.update(t, machines if machines is not None else summarize(snapshot))
+        """Adds one refresh to the event log and the cutter change history (also used to pre-fill
+        demo data)."""
+        machines = machines if machines is not None else summarize(snapshot)
+        self.events.update(t, machines)
+        if self.history.update(t, machines) and self.pages.currentIndex() == MONTHLY:
+            self.monthly.refresh()
+
+    def closeEvent(self, event):
+        self.timer.stop()
+        self.history.close()  # saves the last counts
+        super().closeEvent(event)
 
     @Slot(object)
     def _show_result(self, snapshot):

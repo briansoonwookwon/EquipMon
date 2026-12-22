@@ -91,6 +91,17 @@ CUTTER_CHANGES_PLACES = ("1: In the detail panel", "2: Right of the equipment bo
 # [in app] the place used: 1 = the first one above. On the right only when the window is wide enough
 # for six boxes across and the card; otherwise it stays in the detail panel
 CUTTER_CHANGES_PLACE = 1
+# ----- Monthly summary (the Monthly page) ---------------------------------------------------
+# Every cutter and cutter module change the app notices (its count going down) is saved in
+# history.db, next to the exe (next to main.py when run from source), with the last counts, so a
+# change made while the app was closed is noticed at the next start. A cutter change is
+# "scheduled" when the count was at or above CUTTER_ALARM_COUNT, "unscheduled" when below.
+MONTHLY_POSITIONS = ("Upper", "Center", "Final")  # column order: the CUTTERS names without " Cutter"
+CUTTER_CHANGE_MERGE_MINUTES = 30  # top and bottom cutter of one position changed this close: one change
+# D35002 values during which counts are not compared (they may read 0 while the machine is off); a
+# cutter changed then is noticed when the machine is back on
+HISTORY_PAUSED_CODES = ("0",)
+
 # [in app] a popup appears when a cutter's predicted change is this many minutes away or less
 # (or its life count is reached); once per cutter until it is changed. 0 = no popups
 CUTTER_POPUP_MINUTES = 60

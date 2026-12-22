@@ -9,5 +9,8 @@ dist/
 settings.json
 settings.json.tmp
 
+# Cutter change history (see src/history.py)
+history.db
+
 # Database credentials - never commit
 .env

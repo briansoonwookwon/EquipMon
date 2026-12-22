@@ -186,14 +186,41 @@ class Plant:
         return self.rows()
 
 
+def fill_history(history, before, seed=11):
+    """Made-up cutter and module changes from the start of last month until `before` (Unix time),
+    for the Monthly page."""
+    from src.history import CUTTER, MODULE, POSITIONS  # here: history imports data, as demo does
+    rng = random.Random(seed)
+    now = datetime.fromtimestamp(before)
+    start = datetime(now.year - (now.month == 1), (now.month - 2) % 12 + 1, 1).timestamp()
+    day = 24 * 3600
+    for equip in EQUIPS:
+        unused = config.NOT_USED.get(equip, ())
+        for position, top, _, _ in POSITIONS:
+            if top in unused:
+                continue
+            t = start + rng.uniform(0, 7 * day)
+            while t < before:
+                scheduled = rng.random() < 0.6
+                count = config.CUTTER_ALARM_COUNT + rng.randint(0, 80_000) if scheduled else rng.randint(
+                    1_200_000, config.CUTTER_ALARM_COUNT - 1)
+                history.add(t, equip, position, CUTTER, scheduled, f"Top {data.format_number(count)} → 0")
+                t += rng.uniform(5, 11) * day if scheduled else rng.uniform(1, 6) * day
+            if rng.random() < 0.4:
+                history.add(start + rng.uniform(0, before - start), equip, position, MODULE, True,
+                            f"Module {data.format_number(config.CUTTER_MODULE_ALARM_COUNT + 3_000)} → 0")
+
+
 def install(window, minutes=60):
     """Pre-fill `minutes` of events, then answer the window's queries with simulated data."""
     if not config.STATUS_CODES:
         config.STATUS_CODES.update(DEFAULT_CODES)
     now = time.time()
+    fill_history(window.history, now - minutes * 60)
     plant = Plant(start=now - minutes * 60, opened=now)
     while plant.t < now - config.REFRESH_SECONDS:
         plant.step(config.REFRESH_SECONDS)
         window.record(plant.t, data.pivot(*plant.rows()))
     data.request_equipment_data = plant.request
+    window.monthly.refresh()
     return plant

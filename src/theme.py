@@ -45,6 +45,7 @@ QToolTip {{ background: #ffffff; color: {INK}; border: 1px solid {BORDER_HOVER};
 #dialogButton, #primaryButton {{ font-size: 13px; border-radius: 6px; padding: 7px 16px; }}
 #dialogButton {{ background: {BG}; color: {INK}; border: 1px solid {BORDER}; }}
 #dialogButton:hover {{ background: {RAISED}; border-color: {BORDER_HOVER}; }}
+#dialogButton:disabled {{ color: #b4bdcb; border-color: {RAISED}; }}
 #primaryButton {{ background: {ACCENT_FILL}; color: #ffffff; font-weight: 600; border: 1px solid {ACCENT_FILL}; }}
 #primaryButton:hover {{ background: {ACCENT}; }}
 #dialogButton:focus, #primaryButton:focus {{ border-color: {INK}; }}
@@ -76,6 +77,8 @@ QListView#eventList::item:hover {{ background: {RAISED}; }}
 QScrollArea#changeBox {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; }}
 QTableView::item {{ border-bottom: 1px solid {BORDER}; padding: 0 12px; }}
 QTableView::item:selected {{ background: {SELECTED_ROW}; color: {INK}; }}
+QTableView#summaryTable {{ gridline-color: {BORDER}; border: 1px solid {BORDER}; }}
+QTableView#summaryTable::item {{ border: none; padding: 0 4px; }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{
     background: {SURFACE}; color: {INK_2}; font-weight: 600;
